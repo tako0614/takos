@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import type { Space } from "../../worker/shared/types/spaces.ts";
 
 export type ApiVariables = Record<string, unknown>;
 
@@ -215,9 +216,35 @@ export type SpaceModelUpdateRequest = (
   model_backend?: string;
 };
 
+export interface SpaceCreateRequest {
+  name: string;
+  id?: string;
+  description?: string;
+  installFeaturedApps?: boolean;
+}
+
+export interface SpaceUpdateRequest {
+  name?: string;
+  description?: string | null;
+  ai_model?: string;
+  ai_provider?: string;
+  model_backend?: string;
+  security_posture?: Space["security_posture"];
+}
+
 type KnownApiRouteSchema = {
   "/setup/complete": {
     $post: JsonEndpoint<ApiRouteNoBody, { success: true }>;
+  };
+  "/spaces": {
+    $post: JsonEndpoint<ApiRouteJson<SpaceCreateRequest>, { space: Space }, 201>;
+  };
+  "/spaces/:spaceId": {
+    $patch: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<SpaceUpdateRequest>,
+      { space: Space }
+    >;
+    $delete: JsonEndpoint<ApiRouteParam<"spaceId">, { success: true }>;
   };
   "/spaces/:spaceId/model": {
     $get: JsonEndpoint<

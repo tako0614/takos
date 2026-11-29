@@ -3,7 +3,7 @@ import { ConfirmDialogRenderer } from "./components/common/ConfirmDialog.tsx";
 import { CookieConsentBanner } from "./components/common/CookieConsentBanner.tsx";
 import { ToastRenderer } from "./components/common/Toast.tsx";
 import { AppModals } from "./components/layout/AppModals.tsx";
-import { rpc, rpcJson } from "./lib/rpc.ts";
+import { exactRpc, rpcJson } from "./lib/rpc.ts";
 import { getErrorMessage } from "./lib/errors.ts";
 import { getSpaceIdentifier } from "./lib/spaces.ts";
 import type { Space } from "./types/index.ts";
@@ -29,14 +29,14 @@ function AppShell(props: { children?: JSX.Element }) {
     let space: Space;
 
     try {
-      const response = await rpc.spaces.$post({
+      const response = await exactRpc.spaces.$post({
         json: {
           name: trimmedName,
           description: trimmedDescription || undefined,
           installFeaturedApps,
         },
       });
-      const data = await rpcJson<{ space: Space }>(response);
+      const data = await rpcJson(response);
       space = data.space;
     } catch (error) {
       throw new Error(
