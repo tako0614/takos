@@ -1347,6 +1347,141 @@ localBootstrapTest(
   },
 );
 localBootstrapTest(
+  "local bootstrap - disposes a failed Miniflare startup before retrying the deployment",
+  async () => {
+    await withLocalBootstrapEnv(async ({ tempDataDir }) => {
+      const env = await createNodeWebEnv();
+      await seedTenantWorkerBundle({
+        env,
+        bindingsSnapshot: [{
+          type: "analytics_engine",
+          name: "EVENTS",
+          dataset: "tenant_events",
+        }],
+        bundleContent: `export default { async fetch() { return Response.json({ ok: true }); } };`,
+      });
+
+      const startupError = new Error("Miniflare startup rejected");
+      let constructed = 0;
+      const disposed: number[] = [];
+      let signalFailedDispose!: () => void;
+      let rejectFailedDispose!: (reason?: unknown) => void;
+      const failedDisposeStarted = new Promise<void>((resolve) => {
+        signalFailedDispose = resolve;
+      });
+      const heldFailedDispose = new Promise<void>((_resolve, reject) => {
+        rejectFailedDispose = reject;
+      });
+      class RejectOnceMiniflare {
+        ready: Promise<void>;
+        private readonly delegate?: MockMiniflare;
+        private readonly instance: number;
+
+        constructor(options: ConstructorParameters<typeof MockMiniflare>[0]) {
+          this.instance = ++constructed;
+          if (this.instance === 1) {
+            const analytics = options.serviceBindings
+              ?.["__TAKOS_ANALYTICS_EVENTS"];
+            this.ready = (async () => {
+              if (typeof analytics !== "function") {
+                throw new Error("Analytics RPC binding was not projected");
+              }
+              const response = await analytics(
+                new Request("http://analytics/writeDataPoint", {
+                  method: "POST",
+                  body: JSON.stringify({ indexes: ["startup"] }),
+                }),
+              );
+              assertEquals(response.status, 200);
+              throw startupError;
+            })();
+          } else {
+            this.delegate = new MockMiniflare(options);
+            this.ready = this.delegate.ready;
+          }
+        }
+
+        async getWorker(): Promise<unknown> {
+          return await this.delegate?.getWorker();
+        }
+
+        dispose(): Promise<void> {
+          disposed.push(this.instance);
+          if (this.instance === 1) {
+            signalFailedDispose();
+            return heldFailedDispose;
+          }
+          return this.delegate?.dispose() ?? Promise.resolve();
+        }
+      }
+
+      const hooks = globalThis as typeof globalThis & LocalPlatformTestHooks;
+      const previousMiniflare = hooks.__TAKOS_TEST_MINIFLARE__;
+      hooks.__TAKOS_TEST_MINIFLARE__ = {
+        Miniflare: RejectOnceMiniflare as unknown as typeof MockMiniflare,
+      };
+      const otelFetch = stubGlobalFetch(() =>
+        Promise.resolve(new Response(null, { status: 200 }))
+      );
+      const registry = await createLocalTenantWorkerRuntimeRegistry({
+        dataDir: tempDataDir,
+        db: env.DB,
+        workerBundles: env.WORKER_BUNDLES,
+        encryptionKey: env.ENCRYPTION_KEY,
+        otelEndpoint: "http://otel.invalid/v1/logs",
+      });
+
+      let failedFetch: Promise<unknown> | undefined;
+      try {
+        const fetcher = registry.get("worker-demo");
+        failedFetch = assertRejects(() =>
+          fetcher.fetch("http://worker-demo/internal/state")
+        );
+        await failedDisposeStarted;
+        const deadline = Symbol("failed startup still awaiting disposal");
+        let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+        let error: unknown;
+        try {
+          error = await Promise.race([
+            failedFetch,
+            new Promise<typeof deadline>((resolve) => {
+              deadlineTimer = setTimeout(() => resolve(deadline), 1_000);
+            }),
+          ]);
+        } finally {
+          clearTimeout(deadlineTimer);
+        }
+        assertEquals(error, startupError);
+        assertEquals(disposed, [1]);
+
+        const response = await fetcher.fetch(
+          "http://worker-demo/internal/state",
+        );
+        assertEquals(response.status, 200);
+        await assertEquals(await response.json(), { ok: true });
+        assertEquals(constructed, 2);
+
+        await new Promise((resolve) => setTimeout(resolve, 1_100));
+        assertSpyCalls(otelFetch, 0);
+      } finally {
+        if (disposed.includes(1)) {
+          rejectFailedDispose(new Error("Miniflare disposal failed"));
+        }
+        await failedFetch?.catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        try {
+          await registry.dispose();
+        } finally {
+          otelFetch.restore();
+          hooks.__TAKOS_TEST_MINIFLARE__ = previousMiniflare;
+        }
+      }
+      assertEquals(disposed, [1, 2]);
+    });
+  },
+  30_000,
+);
+localBootstrapTest(
   "local bootstrap - materializes local tenant workflow bindings",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {

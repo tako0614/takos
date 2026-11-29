@@ -346,145 +346,167 @@ export async function createLocalTenantRuntimeRegistry(
         )
         : false;
 
-      const {
-        plainBindings,
-        d1Databases,
-        kvNamespaces,
-        polyfillBindings,
-        r2Buckets,
-        queueProducers,
-        durableObjects,
-        serviceBindings,
-        queueConsumers,
-        disposableBindings,
-      } = await projectMiniflareBindings({
-        bindingsSnapshot,
-        envVars,
-        deployment,
-        options,
-        workerPersistRoot,
-        resolveExternalFetcher,
-        getRegistryFetcher: (serviceName) => registry.get(serviceName),
-      });
-
-      // -- Generate wrapper script if polyfill bindings are needed --
-      const wrapperSource = generateWrapperScript({
-        bindings: polyfillBindings,
-      });
-
-      let entryScript = preparedBundle.bundleContent;
-      let entryScriptPath = "bundle.mjs";
-
-      if (wrapperSource) {
-        // Write wrapper alongside bundle
-        await writeFile(
-          path.join(preparedBundle.workerDir, "__takos_entry.mjs"),
-          wrapperSource,
-          "utf-8",
-        );
-        entryScript = wrapperSource;
-        entryScriptPath = "__takos_entry.mjs";
-      }
-
-      const mf = new Miniflare({
-        name: deployment.artifactRef,
-        rootPath: preparedBundle.workerDir,
-        modules: true,
-        modulesRoot: preparedBundle.workerDir,
-        script: entryScript,
-        scriptPath: entryScriptPath,
-        compatibilityDate: runtimeConfig.compatibility_date ??
-          CF_COMPATIBILITY_DATE,
-        compatibilityFlags: runtimeConfig.compatibility_flags ?? [],
-        bindings: plainBindings,
-        d1Databases,
-        kvNamespaces,
-        r2Buckets,
-        queueProducers,
-        durableObjects,
-        serviceBindings,
-        cachePersist: false,
-        durableObjectsPersist: workerPersistRoot
-          ? path.join(workerPersistRoot, "durable-objects")
-          : false,
-        kvPersist: workerPersistRoot
-          ? path.join(workerPersistRoot, "kv")
-          : false,
-        r2Persist: workerPersistRoot
-          ? path.join(workerPersistRoot, "r2")
-          : false,
-        d1Persist: workerPersistRoot
-          ? path.join(workerPersistRoot, "d1")
-          : false,
-        host: resolveMiniflareHost(),
-        ...(resolveMiniflarePort() === undefined
-          ? {}
-          : { port: resolveMiniflarePort() }),
-      });
-      await mf.ready;
-      const fetcher = await mf.getWorker();
-      if (!isTenantWorkerFetcher(fetcher)) {
-        throw new Error(
-          `Miniflare worker ${deployment.serviceId} does not expose the expected runtime handlers`,
-        );
-      }
-      let disposed = false;
-      const consumerLoops = queueConsumers.map(({ queueName, adapter }) =>
-        (async () => {
-          while (!disposed) {
-            try {
-              if (typeof adapter?.receive !== "function") {
-                return;
-              }
-              const record = await adapter.receive();
-              if (!record) {
-                await sleep(250);
-                continue;
-              }
-              const result = await fetcher.queue(queueName, [{
-                id: crypto.randomUUID(),
-                timestamp: new Date(),
-                attempts: Math.max(1, record.attempts ?? 1),
-                body: record.body,
-              }]);
-              if (
-                result.retryBatch ||
-                (Array.isArray(result.retryMessages) &&
-                  result.retryMessages.length > 0) ||
-                result.ackAll === false
-              ) {
-                await adapter.send(record.body, { delaySeconds: 0 });
-              }
-            } catch {
-              if (disposed) {
-                return;
-              }
-              await sleep(500);
-            }
+      // The registry owns these resources from the moment projection creates
+      // them, including when projection or Miniflare startup rejects.
+      const disposableBindings: Array<{ dispose(): void }> = [];
+      const disposeProjectedBindings = (): void => {
+        for (const entry of disposableBindings) {
+          try {
+            entry.dispose();
+          } catch {
+            // Best-effort: a misbehaving dispose() must not block teardown.
           }
-        })()
-      );
-
-      return {
-        fetcher,
-        runtime: mf,
-        async dispose(): Promise<void> {
-          disposed = true;
-          await Promise.allSettled(consumerLoops);
-          // Release timer-owning bindings before tearing down miniflare so
-          // pending setTimeout flushes do not fire against a torn-down
-          // closure. Each dispose() is synchronous and must not throw.
-          for (const entry of disposableBindings) {
-            try {
-              entry.dispose();
-            } catch {
-              // Best-effort: a misbehaving dispose() must not block the
-              // rest of the runtime teardown.
-            }
-          }
-          await mf.dispose();
-        },
+        }
       };
+      let mf: MiniflareInstance | undefined;
+      try {
+        const {
+          plainBindings,
+          d1Databases,
+          kvNamespaces,
+          polyfillBindings,
+          r2Buckets,
+          queueProducers,
+          durableObjects,
+          serviceBindings,
+          queueConsumers,
+        } = await projectMiniflareBindings({
+          bindingsSnapshot,
+          envVars,
+          deployment,
+          options,
+          workerPersistRoot,
+          disposableBindings,
+          resolveExternalFetcher,
+          getRegistryFetcher: (serviceName) => registry.get(serviceName),
+        });
+
+        // -- Generate wrapper script if polyfill bindings are needed --
+        const wrapperSource = generateWrapperScript({
+          bindings: polyfillBindings,
+        });
+
+        let entryScript = preparedBundle.bundleContent;
+        let entryScriptPath = "bundle.mjs";
+
+        if (wrapperSource) {
+          // Write wrapper alongside bundle
+          await writeFile(
+            path.join(preparedBundle.workerDir, "__takos_entry.mjs"),
+            wrapperSource,
+            "utf-8",
+          );
+          entryScript = wrapperSource;
+          entryScriptPath = "__takos_entry.mjs";
+        }
+
+        mf = new Miniflare({
+          name: deployment.artifactRef,
+          rootPath: preparedBundle.workerDir,
+          modules: true,
+          modulesRoot: preparedBundle.workerDir,
+          script: entryScript,
+          scriptPath: entryScriptPath,
+          compatibilityDate: runtimeConfig.compatibility_date ??
+            CF_COMPATIBILITY_DATE,
+          compatibilityFlags: runtimeConfig.compatibility_flags ?? [],
+          bindings: plainBindings,
+          d1Databases,
+          kvNamespaces,
+          r2Buckets,
+          queueProducers,
+          durableObjects,
+          serviceBindings,
+          cachePersist: false,
+          durableObjectsPersist: workerPersistRoot
+            ? path.join(workerPersistRoot, "durable-objects")
+            : false,
+          kvPersist: workerPersistRoot
+            ? path.join(workerPersistRoot, "kv")
+            : false,
+          r2Persist: workerPersistRoot
+            ? path.join(workerPersistRoot, "r2")
+            : false,
+          d1Persist: workerPersistRoot
+            ? path.join(workerPersistRoot, "d1")
+            : false,
+          host: resolveMiniflareHost(),
+          ...(resolveMiniflarePort() === undefined
+            ? {}
+            : { port: resolveMiniflarePort() }),
+        });
+        await mf.ready;
+        const fetcher = await mf.getWorker();
+        if (!isTenantWorkerFetcher(fetcher)) {
+          throw new Error(
+            `Miniflare worker ${deployment.serviceId} does not expose the expected runtime handlers`,
+          );
+        }
+        const runtime = mf;
+        let disposed = false;
+        const consumerLoops = queueConsumers.map(({ queueName, adapter }) =>
+          (async () => {
+            while (!disposed) {
+              try {
+                if (typeof adapter?.receive !== "function") {
+                  return;
+                }
+                const record = await adapter.receive();
+                if (!record) {
+                  await sleep(250);
+                  continue;
+                }
+                const result = await fetcher.queue(queueName, [{
+                  id: crypto.randomUUID(),
+                  timestamp: new Date(),
+                  attempts: Math.max(1, record.attempts ?? 1),
+                  body: record.body,
+                }]);
+                if (
+                  result.retryBatch ||
+                  (Array.isArray(result.retryMessages) &&
+                    result.retryMessages.length > 0) ||
+                  result.ackAll === false
+                ) {
+                  await adapter.send(record.body, { delaySeconds: 0 });
+                }
+              } catch {
+                if (disposed) {
+                  return;
+                }
+                await sleep(500);
+              }
+            }
+          })()
+        );
+
+        return {
+          fetcher,
+          runtime,
+          async dispose(): Promise<void> {
+            disposed = true;
+            await Promise.allSettled(consumerLoops);
+            // Release timer-owning bindings before tearing down miniflare so
+            // pending setTimeout flushes do not fire against a torn-down
+            // closure.
+            disposeProjectedBindings();
+            await runtime.dispose();
+          },
+        };
+      } catch (error) {
+        disposeProjectedBindings();
+        if (mf) {
+          try {
+            // Startup failure and cache eviction must not wait for teardown.
+            void mf.dispose().catch(() => {
+              // Best-effort: preserve the original startup error.
+            });
+          } catch {
+            // A synchronous dispose() throw is also best-effort.
+          }
+        }
+        throw error;
+      }
     })();
 
     deploymentRuntimeCache.set(cacheKey, created);

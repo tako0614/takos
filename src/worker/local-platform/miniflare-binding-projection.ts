@@ -98,6 +98,7 @@ export async function projectMiniflareBindings({
   deployment,
   options,
   workerPersistRoot,
+  disposableBindings,
   resolveExternalFetcher,
   getRegistryFetcher,
 }: {
@@ -106,6 +107,7 @@ export async function projectMiniflareBindings({
   deployment: DeploymentRuntimeRecord;
   options: LocalTenantWorkerRegistryOptions;
   workerPersistRoot: string | false;
+  disposableBindings: Array<{ dispose(): void }>;
   resolveExternalFetcher(name: string): FetcherLike;
   getRegistryFetcher(name: string): FetcherLike;
 }) {
@@ -131,13 +133,6 @@ export async function projectMiniflareBindings({
     queueName: string;
     adapter: Awaited<ReturnType<typeof createBackendQueueAdapter>>;
   }> = [];
-  // Bindings that own background timers/state and must be released when
-  // the surrounding deployment runtime is disposed. Today this carries
-  // the analytics-engine binding (which holds a setTimeout-driven flush
-  // batch); other timer-owning bindings should register here as they
-  // are added.
-  const disposableBindings: Array<{ dispose(): void }> = [];
-
   for (const binding of bindingsSnapshot) {
     const bindingType = (binding as WorkerBinding & { type: string }).type;
     switch (bindingType) {
@@ -314,6 +309,5 @@ export async function projectMiniflareBindings({
     durableObjects,
     serviceBindings,
     queueConsumers,
-    disposableBindings,
   };
 }
