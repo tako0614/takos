@@ -29,7 +29,7 @@ import type { LocalFetch } from "./runtime-types.ts";
 
 export async function createLocalWebFetch(): Promise<LocalFetch> {
   const env = await loadLocalWebEnv();
-  const { createWebWorker } = await import("../web.ts");
+  const { createWebWorker } = await import("../web-core.ts");
   const webWorker = createWebWorker(buildNodeWebPlatform);
   return (request, executionContext = createLocalExecutionContext()) =>
     webWorker.fetch(request, env, executionContext);
@@ -37,7 +37,7 @@ export async function createLocalWebFetch(): Promise<LocalFetch> {
 
 export async function createLocalWebFetchForTests(): Promise<LocalFetch> {
   const env = await loadLocalWebEnv();
-  const { createWebWorker } = await import("../web.ts");
+  const { createWebWorker } = await import("../web-core.ts");
   const webWorker = createWebWorker(buildNodeWebPlatform);
   return (request, executionContext = createLocalExecutionContext()) =>
     webWorker.fetch(request, env, executionContext);
