@@ -328,6 +328,63 @@ test("tool catalog and execution use separate request-local executors", async ()
   assertEquals(cleaned, ["executor-1", "executor-2"]);
 });
 
+test("tool catalog and execution await asynchronous request-local cleanup", async () => {
+  for (const operation of ["catalog", "execute"] as const) {
+    let cleanupStarted!: () => void;
+    let releaseCleanup!: () => void;
+    let executionSignal: AbortSignal | undefined;
+    const started = new Promise<void>((resolve) => {
+      cleanupStarted = resolve;
+    });
+    const cleanupGate = new Promise<void>((resolve) => {
+      releaseCleanup = resolve;
+    });
+    const dependencies: RemoteToolExecutorDependencies = {
+      async createExecutor(_runId, _env, signal) {
+        executionSignal = signal;
+        return {
+          mcpFailedServers: [],
+          getAvailableTools: () => [],
+          execute: async (toolCall) => ({
+            tool_call_id: toolCall.id,
+            output: "ok",
+          }),
+          async cleanup() {
+            cleanupStarted();
+            await cleanupGate;
+          },
+        };
+      },
+    };
+    const responsePromise =
+      operation === "catalog"
+        ? handleToolCatalog({ runId: "run-async-cleanup" }, {} as never, dependencies)
+        : handleToolExecute(
+            {
+              runId: "run-async-cleanup",
+              toolCall: { id: "call-1", name: "example", arguments: {} },
+            },
+            {} as never,
+            dependencies,
+          );
+    let settled = false;
+    void responsePromise.then(() => {
+      settled = true;
+    });
+
+    await started;
+    await Promise.resolve();
+    assertFalse(settled, `${operation} responded before cleanup finished`);
+    if (operation === "execute") {
+      assertEquals(executionSignal?.aborted, true);
+    }
+
+    releaseCleanup();
+    assertEquals((await responsePromise).status, 200);
+    assertEquals(settled, true);
+  }
+});
+
 test("the same Run refreshes toolbox through a newly resolved MCP Interface", async () => {
   const db = readOnlyMcpDb();
   const state = { available: false, revision: 2 };
