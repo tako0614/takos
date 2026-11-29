@@ -11,6 +11,12 @@ import {
 } from "@takos/test/assert";
 import { parse as parseYaml } from "yaml";
 import dispatchDefault, { dispatchWorker } from "../../dispatch.ts";
+import webDefault, {
+  createWebApp,
+  getWebApp,
+  webApp,
+  webWorker,
+} from "../../web.ts";
 
 const controlRoot = import.meta.dirname!;
 const takosRoot = path.resolve(controlRoot, "../../../..");
@@ -58,6 +64,23 @@ test("local Dispatch uses the neutral factory while the Workers facade keeps its
   );
   assertEquals(health.status, 200);
   assertEquals(await health.json(), { status: "ok", service: "takos-dispatch" });
+});
+
+test("local Web uses the shared factory while the Workers facade keeps its singleton exports", async () => {
+  const runtime = await read("local-platform/runtime.ts", sourcePackageRoot);
+  const core = await read("web-core.ts", sourcePackageRoot);
+  const facade = await read("web.ts", sourcePackageRoot);
+
+  assertEquals(runtime.match(/import\("\.\.\/web-core\.ts"\)/g)?.length, 2);
+  assert(!runtime.includes('import("../web.ts")'));
+  assert(!core.includes("platform/adapters/workers.ts"));
+  assertStringIncludes(
+    facade,
+    'import { buildWorkersWebPlatform } from "./platform/adapters/workers.ts"',
+  );
+  assertEquals(webDefault, webWorker);
+  assertEquals(getWebApp(), webApp);
+  assertEquals(createWebApp(), webApp);
 });
 
 test("local public runtime contract - keeps bootstrap and local runtime exports free of loader registration and shim imports", async () => {
