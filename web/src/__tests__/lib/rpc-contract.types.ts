@@ -1,10 +1,19 @@
 import type { InferResponseType } from "hono/client";
-import type { Space, SpaceStorageFile } from "takos-api-contract/shared/types";
+import type {
+  AgentTaskBase,
+  AgentTaskResumeTarget,
+  AgentTaskRunSummary,
+  Space,
+  SpaceStorageFile,
+} from "takos-api-contract/shared/types";
 import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 
 type Equal<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends
     (<Value>() => Value extends Right ? 1 : 2) ? true : false;
+type SameShape<Left, Right> = [Left] extends [Right]
+  ? [Right] extends [Left] ? true : false
+  : false;
 type Assert<Value extends true> = Value;
 type SetupCompleteResponse = InferResponseType<
   typeof exactRpc.setup.complete.$post
@@ -269,6 +278,100 @@ async function checkStorageManagementInference(client: typeof exactRpc): Promise
   void data.files[0].r2_key;
 }
 
+type AgentTaskListResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["agent-tasks"]["$get"]
+>;
+type ExpectedAgentTask = AgentTaskBase & {
+  thread_title: string | null;
+  latest_run: AgentTaskRunSummary | null;
+  resume_target: AgentTaskResumeTarget | null;
+};
+type AgentTaskListIsExact = Assert<
+  Equal<keyof AgentTaskListResponse, "tasks"> &
+    SameShape<AgentTaskListResponse["tasks"][number], ExpectedAgentTask>
+>;
+type AgentTaskCreateResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["agent-tasks"]["$post"]
+>;
+type AgentTaskCreateIsExact = Assert<
+  Equal<keyof AgentTaskCreateResponse, "task"> &
+    SameShape<AgentTaskCreateResponse["task"], ExpectedAgentTask>
+>;
+type AgentTaskPatchResponse = InferResponseType<
+  typeof exactRpc["agent-tasks"][":id"]["$patch"]
+>;
+type AgentTaskPatchAgreesWithCreate = Assert<
+  SameShape<AgentTaskPatchResponse, AgentTaskCreateResponse>
+>;
+type AgentTaskDeleteResponse = InferResponseType<
+  typeof exactRpc["agent-tasks"][":id"]["$delete"]
+>;
+type AgentTaskDeleteIsExact = Assert<
+  Equal<AgentTaskDeleteResponse, { success: true }>
+>;
+
+function checkAgentTaskCrudContract(client: typeof exactRpc): void {
+  void client.spaces[":spaceId"]["agent-tasks"].$get({
+    param: { spaceId: "space-id" },
+  });
+  void client.spaces[":spaceId"]["agent-tasks"].$get({
+    param: { spaceId: "space-id" },
+    query: { status: "planned", limit: "20", offset: "0" },
+  });
+  void client.spaces[":spaceId"]["agent-tasks"].$post({
+    param: { spaceId: "space-id" },
+    json: { title: "Task", priority: "high" },
+  });
+  void client["agent-tasks"][":id"].$patch({
+    param: { id: "task-id" },
+    json: { status: "in_progress", thread_id: "thread-id" },
+  });
+  void client["agent-tasks"][":id"].$delete({ param: { id: "task-id" } });
+
+  // @ts-expect-error Listing requires a space id.
+  void client.spaces[":spaceId"]["agent-tasks"].$get();
+  void client.spaces[":spaceId"]["agent-tasks"].$get({
+    param: { spaceId: "space-id" },
+    // @ts-expect-error The list status is restricted to server task statuses.
+    query: { status: "unknown" },
+  });
+  void client.spaces[":spaceId"]["agent-tasks"].$post({
+    param: { spaceId: "space-id" },
+    // @ts-expect-error Creation requires a title.
+    json: { priority: "high" },
+  });
+  void client["agent-tasks"][":id"].$patch({
+    param: { id: "task-id" },
+    // @ts-expect-error Status must match the server's task status enum.
+    json: { status: "unknown" },
+  });
+  // @ts-expect-error PATCH requires a JSON body.
+  void client["agent-tasks"][":id"].$patch({ param: { id: "task-id" } });
+  // @ts-expect-error Deletion requires its task id.
+  void client["agent-tasks"][":id"].$delete();
+  void client["agent-tasks"][":id"].$delete({
+    param: { id: "task-id" },
+    // @ts-expect-error DELETE has no JSON body.
+    json: { status: "deleted" },
+  });
+  // @ts-expect-error The AI-generated plan route has no exact contract yet.
+  void client["agent-tasks"][":id"].plan.$post({ param: { id: "task-id" } });
+}
+
+async function checkAgentTaskCrudInference(client: typeof exactRpc): Promise<void> {
+  const res = await client.spaces[":spaceId"]["agent-tasks"].$get({
+    param: { spaceId: "space-id" },
+  });
+  const data = await rpcJson(res);
+  const priority: "low" | "medium" | "high" | "urgent" = data.tasks[0].priority;
+  const resumeReason: "active" | "failed" | "latest" | "thread" | undefined =
+    data.tasks[0].resume_target?.reason;
+  void priority;
+  void resumeReason;
+  // @ts-expect-error Task records do not contain a password hash.
+  void data.tasks[0].password_hash;
+}
+
 // Referencing the function keeps this type-only check in the compiled program
 // without issuing the endpoint at module load time.
 void checkSetupContract;
@@ -280,6 +383,8 @@ void checkThreadShareContract;
 void checkThreadShareInference;
 void checkStorageManagementContract;
 void checkStorageManagementInference;
+void checkAgentTaskCrudContract;
+void checkAgentTaskCrudInference;
 type _SetupCompleteResponseIsExact = SetupCompleteResponseIsExact;
 type _SpaceModelGetPatchAgree = SpaceModelGetPatchAgree;
 type _SpaceModelFieldIsExact = SpaceModelFieldIsExact;
@@ -292,3 +397,7 @@ type _ThreadShareRevokeResponseIsExact = ThreadShareRevokeResponseIsExact;
 type _StorageListFileIsExact = StorageListFileIsExact;
 type _StorageListTruncatedIsExact = StorageListTruncatedIsExact;
 type _StorageBulkDeleteErrorsAreExact = StorageBulkDeleteErrorsAreExact;
+type _AgentTaskListIsExact = AgentTaskListIsExact;
+type _AgentTaskCreateIsExact = AgentTaskCreateIsExact;
+type _AgentTaskPatchAgreesWithCreate = AgentTaskPatchAgreesWithCreate;
+type _AgentTaskDeleteIsExact = AgentTaskDeleteIsExact;

@@ -128,10 +128,10 @@ export function WorkTab(props: { spaceId: string }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await rpc.spaces[":spaceId"]["agent-tasks"].$get({
+      const res = await exactRpc.spaces[":spaceId"]["agent-tasks"].$get({
         param: { spaceId },
       });
-      const data = await rpcJson<{ tasks: AgentTask[] }>(res);
+      const data = await rpcJson(res);
       if (seq !== tasksSeq || spaceId !== props.spaceId) return;
       setTasks(data.tasks || []);
     } catch (err) {
@@ -208,13 +208,13 @@ export function WorkTab(props: { spaceId: string }) {
     try {
       const task = editingTask();
       if (task) {
-        const res = await rpc["agent-tasks"][":id"].$patch({
+        const res = await exactRpc["agent-tasks"][":id"].$patch({
           param: { id: task.id },
           json: payload,
         });
         await rpcJson(res);
       } else {
-        const res = await rpc.spaces[":spaceId"]["agent-tasks"].$post({
+        const res = await exactRpc.spaces[":spaceId"]["agent-tasks"].$post({
           param: { spaceId: props.spaceId },
           json: payload,
         });
@@ -240,7 +240,7 @@ export function WorkTab(props: { spaceId: string }) {
 
     setDeletingTaskId(taskId);
     try {
-      const res = await rpc["agent-tasks"][":id"].$delete({
+      const res = await exactRpc["agent-tasks"][":id"].$delete({
         param: { id: taskId },
       });
       await rpcJson(res);
@@ -257,7 +257,7 @@ export function WorkTab(props: { spaceId: string }) {
     nextStatus: EditableAgentTaskStatus,
   ) => {
     try {
-      const res = await rpc["agent-tasks"][":id"].$patch({
+      const res = await exactRpc["agent-tasks"][":id"].$patch({
         param: { id: taskId },
         json: { status: nextStatus },
       });
@@ -299,7 +299,7 @@ export function WorkTab(props: { spaceId: string }) {
           });
         const threadResponse = await rpcJson<{ thread: Thread }>(threadRes);
         threadId = threadResponse.thread.id;
-        const patchRes = await rpc["agent-tasks"][":id"].$patch({
+        const patchRes = await exactRpc["agent-tasks"][":id"].$patch({
           param: { id: task.id },
           json: { thread_id: threadId },
         });
@@ -333,7 +333,7 @@ export function WorkTab(props: { spaceId: string }) {
       });
       const runResponse = await rpcJson<{ run: Run }>(runRes);
 
-      const finalRes = await rpc["agent-tasks"][":id"].$patch({
+      const finalRes = await exactRpc["agent-tasks"][":id"].$patch({
         param: { id: task.id },
         json: {
           status: "in_progress",

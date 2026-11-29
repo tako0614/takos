@@ -263,6 +263,64 @@ test("exact storage management calls preserve paths, methods, and JSON bodies", 
   }
 });
 
+test("exact agent task CRUD keeps the existing HTTP requests and JSON reads", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: Array<{
+    path: string;
+    method: string;
+    body: string | null;
+    contentType: string | null;
+  }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      const method = init?.method ?? "GET";
+      requests.push({
+        path: String(input),
+        method,
+        body: typeof init?.body === "string" ? init.body : null,
+        contentType: new Headers(init?.headers).get("content-type"),
+      });
+      const payload = method === "GET"
+        ? { tasks: [] }
+        : method === "DELETE"
+        ? { success: true }
+        : { task: { id: "task-a" } };
+      return Promise.resolve(new Response(JSON.stringify(payload), {
+        status: method === "POST" ? 201 : 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    }) as typeof fetch;
+
+    const listed = await exactRpc.spaces[":spaceId"]["agent-tasks"].$get({
+      param: { spaceId: "space-a" },
+    });
+    assertEquals((await rpcJson(listed)).tasks, []);
+    const created = await exactRpc.spaces[":spaceId"]["agent-tasks"].$post({
+      param: { spaceId: "space-a" },
+      json: { title: "Draft", priority: "high" },
+    });
+    assertEquals(created.status, 201);
+    assertEquals((await rpcJson(created)).task.id, "task-a");
+    const updated = await exactRpc["agent-tasks"][":id"].$patch({
+      param: { id: "task-a" },
+      json: { status: "in_progress", thread_id: "thread-a" },
+    });
+    assertEquals((await rpcJson(updated)).task.id, "task-a");
+    const deleted = await exactRpc["agent-tasks"][":id"].$delete({
+      param: { id: "task-a" },
+    });
+    assertEquals((await rpcJson(deleted)).success, true);
+    assertEquals(requests, [
+      { path: "/api/spaces/space-a/agent-tasks", method: "GET", body: null, contentType: null },
+      { path: "/api/spaces/space-a/agent-tasks", method: "POST", body: '{"title":"Draft","priority":"high"}', contentType: "application/json" },
+      { path: "/api/agent-tasks/task-a", method: "PATCH", body: '{"status":"in_progress","thread_id":"thread-a"}', contentType: "application/json" },
+      { path: "/api/agent-tasks/task-a", method: "DELETE", body: null, contentType: null },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("exact space model calls keep the existing GET and PATCH requests", async () => {
   const originalFetch = globalThis.fetch;
   const requests: Array<{ path: string; method: string; body: string | null }> = [];
