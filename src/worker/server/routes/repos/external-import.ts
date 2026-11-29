@@ -12,7 +12,6 @@ import {
   fetchRemoteUpdates,
   importExternalRepository,
 } from "../../../application/services/source/external-import.ts";
-import { buildAuthHeader } from "../../../application/services/source/external-import-utils.ts";
 import { toGitBucket } from "../../../application/services/takos-git/index.ts";
 import { requireBucket, requireRepoWrite } from "./git-shared.ts";
 import { getDb, repositories } from "../../../infra/db/index.ts";
@@ -83,7 +82,11 @@ export default new Hono<AuthenticatedRouteEnv>()
     );
     const spaceId = access.space.id;
 
-    const authHeader = buildAuthHeader(auth);
+    const authHeader = auth?.token
+      ? `Bearer ${auth.token}`
+      : auth?.username && auth.password
+      ? `Basic ${btoa(`${auth.username}:${auth.password}`)}`
+      : null;
     try {
       const bucket = toGitBucket(requireBucket(c));
       const result = await importExternalRepository(c.env.DB, bucket, {
