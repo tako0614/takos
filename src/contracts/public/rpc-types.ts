@@ -1,5 +1,8 @@
 import type { Hono } from "hono";
 import type { Space } from "../../worker/shared/types/spaces.ts";
+import type { ThreadShareRecord } from "./shared/types/index.ts";
+
+export type { ThreadShareRecord } from "./shared/types/index.ts";
 
 export type ApiVariables = Record<string, unknown>;
 
@@ -230,19 +233,6 @@ export interface SpaceUpdateRequest {
   ai_provider?: string;
   model_backend?: string;
   security_posture?: Space["security_posture"];
-}
-
-export interface ThreadShareRecord {
-  id: string;
-  thread_id: string;
-  space_id: string;
-  created_by: string | null;
-  token: string;
-  mode: "public" | "password";
-  expires_at: string | null;
-  revoked_at: string | null;
-  last_accessed_at: string | null;
-  created_at: string;
 }
 
 export interface ThreadShareWithLinks extends ThreadShareRecord {

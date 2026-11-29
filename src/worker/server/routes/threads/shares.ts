@@ -32,7 +32,7 @@ const createThreadShareSchema = z.object({
 });
 
 export function registerThreadShareRoutes(app: ThreadsRouter) {
-  app.post(
+  return app.post(
     "/threads/:id/share",
     zValidator("json", createThreadShareSchema),
     async (c) => {
@@ -84,9 +84,9 @@ export function registerThreadShareRoutes(app: ThreadsRouter) {
         throw new BadRequestError(message);
       }
     },
-  );
+  )
 
-  app.get("/threads/:id/shares", async (c) => {
+  .get("/threads/:id/shares", async (c) => {
     const user = c.get("user");
     const threadId = c.req.param("id");
     requireThreadAccess(
@@ -103,10 +103,10 @@ export function registerThreadShareRoutes(app: ThreadsRouter) {
     );
     return c.json({
       shares: withThreadShareLinks(new URL(c.req.url).origin, shares),
-    });
-  });
+    }, 200);
+  })
 
-  app.post("/threads/:id/shares/:shareId/revoke", async (c) => {
+  .post("/threads/:id/shares/:shareId/revoke", async (c) => {
     const user = c.get("user");
     const threadId = c.req.param("id");
     const shareId = c.req.param("shareId");
@@ -127,13 +127,12 @@ export function registerThreadShareRoutes(app: ThreadsRouter) {
       throw new NotFoundError("Share");
     }
 
-    return c.json({ success: true });
+    return c.json({ success: true }, 200);
   });
 }
 
-const threadSharesRoutes = new Hono<
-  { Bindings: Env; Variables: BaseVariables }
->();
-registerThreadShareRoutes(threadSharesRoutes);
+const threadSharesRoutes = registerThreadShareRoutes(
+  new Hono<{ Bindings: Env; Variables: BaseVariables }>(),
+);
 
 export default threadSharesRoutes;

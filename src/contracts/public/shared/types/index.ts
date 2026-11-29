@@ -54,3 +54,7 @@ export type {
   Message,
   Thread,
 } from "../../../../worker/shared/types/threads.ts";
+
+export type {
+  ThreadShareRecord,
+} from "../../../../worker/shared/types/thread-shares.ts";
