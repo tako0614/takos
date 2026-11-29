@@ -95,6 +95,66 @@ test("exactRpc is the existing runtime RPC proxy", () => {
     }),
     "/spaces/space-id/model",
   );
+  assertEquals(exactRpc.spaces.$path(), "/spaces");
+  assertEquals(
+    exactRpc.spaces[":spaceId"].$path({ param: { spaceId: "space-id" } }),
+    "/spaces/space-id",
+  );
+});
+
+test("exact space CRUD calls keep the existing POST, PATCH, and DELETE requests", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: Array<{ path: string; method: string; body: string | null }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      requests.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : null,
+      });
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(
+            init?.method === "DELETE"
+              ? { success: true }
+              : { space: { slug: "workspace" } },
+          ),
+          {
+            status: init?.method === "POST" ? 201 : 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+    }) as typeof fetch;
+
+    const created = await exactRpc.spaces.$post({
+      json: { name: "Workspace", installFeaturedApps: false },
+    });
+    assertEquals(created.status, 201);
+    assertEquals((await rpcJson(created)).space.slug, "workspace");
+    await exactRpc.spaces[":spaceId"].$patch({
+      param: { spaceId: "space-id" },
+      json: { name: "Updated", description: null },
+    });
+    await exactRpc.spaces[":spaceId"].$delete({
+      param: { spaceId: "space-id" },
+    });
+    assertEquals(requests, [
+      {
+        path: "/api/spaces",
+        method: "POST",
+        body: '{"name":"Workspace","installFeaturedApps":false}',
+      },
+      {
+        path: "/api/spaces/space-id",
+        method: "PATCH",
+        body: '{"name":"Updated","description":null}',
+      },
+      { path: "/api/spaces/space-id", method: "DELETE", body: null },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("exact space model calls keep the existing GET and PATCH requests", async () => {

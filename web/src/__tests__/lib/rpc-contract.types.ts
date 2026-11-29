@@ -1,4 +1,5 @@
 import type { InferResponseType } from "hono/client";
+import type { Space } from "takos-api-contract/shared/types";
 import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 
 type Equal<Left, Right> =
@@ -24,6 +25,22 @@ type SpaceModelGetPatchAgree = Assert<
 >;
 type SpaceModelFieldIsExact = Assert<
   Equal<SpaceModelResponse["model_backend"], "openai" | "anthropic" | "google">
+>;
+type SpaceCreateResponse = InferResponseType<typeof exactRpc.spaces.$post>;
+type SpaceCreateResponseIsExact = Assert<
+  Equal<SpaceCreateResponse, { space: Space }>
+>;
+type SpaceUpdateResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["$patch"]
+>;
+type SpaceUpdateResponseIsExact = Assert<
+  Equal<SpaceUpdateResponse, { space: Space }>
+>;
+type SpaceDeleteResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["$delete"]
+>;
+type SpaceDeleteResponseIsExact = Assert<
+  Equal<SpaceDeleteResponse, { success: true }>
 >;
 
 function checkSetupContract(client: typeof exactRpc): void {
@@ -76,11 +93,54 @@ async function checkSpaceModelInference(client: typeof exactRpc): Promise<void> 
   void model.storage;
 }
 
+function checkSpaceCrudContract(client: typeof exactRpc): void {
+  void client.spaces.$post({ json: { name: "Workspace" } });
+  void client.spaces[":spaceId"].$patch({
+    param: { spaceId: "workspace-id" },
+    json: { description: null },
+  });
+  void client.spaces[":spaceId"].$delete({
+    param: { spaceId: "workspace-id" },
+  });
+
+  // @ts-expect-error Create requires its JSON name body.
+  void client.spaces.$post();
+  void client.spaces.$post({
+    // @ts-expect-error installFeaturedApps must be a boolean.
+    json: { name: "Workspace", installFeaturedApps: "yes" },
+  });
+  // @ts-expect-error Update requires the spaceId path parameter.
+  void client.spaces[":spaceId"].$patch({ json: { name: "Workspace" } });
+  void client.spaces[":spaceId"].$patch({
+    param: { spaceId: "workspace-id" },
+    // @ts-expect-error PATCH accepts only the route's declared fields.
+    json: { unknown: true },
+  });
+  // @ts-expect-error Delete requires the spaceId path parameter.
+  void client.spaces[":spaceId"].$delete();
+}
+
+async function checkSpaceCrudInference(client: typeof exactRpc): Promise<void> {
+  const response = await client.spaces.$post({
+    json: { name: "Workspace" },
+  });
+  const data = await rpcJson(response);
+  const slug: string = data.space.slug;
+  void slug;
+  // @ts-expect-error Create returns one space, not a list.
+  void data.spaces;
+}
+
 // Referencing the function keeps this type-only check in the compiled program
 // without issuing the endpoint at module load time.
 void checkSetupContract;
 void checkSpaceModelContract;
 void checkSpaceModelInference;
+void checkSpaceCrudContract;
+void checkSpaceCrudInference;
 type _SetupCompleteResponseIsExact = SetupCompleteResponseIsExact;
 type _SpaceModelGetPatchAgree = SpaceModelGetPatchAgree;
 type _SpaceModelFieldIsExact = SpaceModelFieldIsExact;
+type _SpaceCreateResponseIsExact = SpaceCreateResponseIsExact;
+type _SpaceUpdateResponseIsExact = SpaceUpdateResponseIsExact;
+type _SpaceDeleteResponseIsExact = SpaceDeleteResponseIsExact;

@@ -9,7 +9,7 @@ import { Icons } from "../../lib/Icons.tsx";
 import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
-import { rpc, rpcJson } from "../../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 import { getErrorMessage } from "../../lib/errors.ts";
 import { findSpaceByIdentifier, splitSpaces } from "../../lib/spaces.ts";
 import type { Space } from "../../types/index.ts";
@@ -71,7 +71,7 @@ export function SpaceSettingsSection(props: SpaceSettingsSectionProps) {
     if (!targetSpaceId || !spaceName().trim()) return;
     try {
       setSaving(true);
-      const res = await rpc.spaces[":spaceId"].$patch({
+      const res = await exactRpc.spaces[":spaceId"].$patch({
         param: { spaceId: targetSpaceId },
         json: {
           name: spaceName().trim(),
@@ -100,7 +100,7 @@ export function SpaceSettingsSection(props: SpaceSettingsSectionProps) {
     if (!confirmed) return;
 
     try {
-      const res = await rpc.spaces[":spaceId"].$delete({
+      const res = await exactRpc.spaces[":spaceId"].$delete({
         param: { spaceId: targetSpaceId },
       });
       await rpcJson(res);
@@ -118,14 +118,14 @@ export function SpaceSettingsSection(props: SpaceSettingsSectionProps) {
   ) => {
     if (!name) return;
     try {
-      const res = await rpc.spaces.$post({
+      const res = await exactRpc.spaces.$post({
         json: {
           name,
           description: description.trim() || undefined,
           installFeaturedApps,
         },
       });
-      const data = await rpcJson<{ space: { slug: string } }>(res);
+      const data = await rpcJson(res);
       showToast("success", t("spaceCreated"));
       setShowCreateSpace(false);
       props.onSpaceUpdated?.();
