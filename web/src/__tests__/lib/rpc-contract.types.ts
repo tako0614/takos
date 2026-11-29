@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import type { Space } from "takos-api-contract/shared/types";
+import type { Space, SpaceStorageFile } from "takos-api-contract/shared/types";
 import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 
 type Equal<Left, Right> =
@@ -59,6 +59,21 @@ type ThreadShareRevokeResponse = InferResponseType<
 >;
 type ThreadShareRevokeResponseIsExact = Assert<
   Equal<ThreadShareRevokeResponse, { success: true }>
+>;
+type StorageListResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["storage"]["$get"]
+>;
+type StorageListFileIsExact = Assert<
+  Equal<StorageListResponse["files"][number], Omit<SpaceStorageFile, "r2_key">>
+>;
+type StorageListTruncatedIsExact = Assert<
+  Equal<StorageListResponse["truncated"], boolean>
+>;
+type StorageBulkDeleteResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["storage"]["bulk-delete"]["$post"]
+>;
+type StorageBulkDeleteErrorsAreExact = Assert<
+  Equal<StorageBulkDeleteResponse["failed_ids"], string[]>
 >;
 
 function checkSetupContract(client: typeof exactRpc): void {
@@ -194,6 +209,66 @@ async function checkThreadShareInference(client: typeof exactRpc): Promise<void>
   void created.share.share_url;
 }
 
+function checkStorageManagementContract(client: typeof exactRpc): void {
+  const storage = client.spaces[":spaceId"].storage;
+  void storage.$get({ param: { spaceId: "space-id" }, query: { path: "/" } });
+  void storage.folders.$post({
+    param: { spaceId: "space-id" },
+    json: { name: "folder", parent_path: "/" },
+  });
+  void storage[":fileId"].$patch({
+    param: { spaceId: "space-id", fileId: "file-id" },
+    json: { name: "renamed" },
+  });
+  void storage[":fileId"].$delete({
+    param: { spaceId: "space-id", fileId: "file-id" },
+  });
+  void storage["bulk-delete"].$post({
+    param: { spaceId: "space-id" },
+    json: { file_ids: ["file-id"] },
+  });
+  void storage["bulk-move"].$post({
+    param: { spaceId: "space-id" },
+    json: { file_ids: ["file-id"], parent_path: "/folder" },
+  });
+  void storage["bulk-rename"].$post({
+    param: { spaceId: "space-id" },
+    json: { renames: [{ file_id: "file-id", name: "renamed" }] },
+  });
+
+  // @ts-expect-error List requires the space path parameter.
+  void storage.$get({ query: { path: "/" } });
+  void storage.folders.$post({
+    param: { spaceId: "space-id" },
+    // @ts-expect-error Folder creation requires a name.
+    json: { parent_path: "/" },
+  });
+  void storage["bulk-move"].$post({
+    param: { spaceId: "space-id" },
+    // @ts-expect-error Moving files requires the destination path.
+    json: { file_ids: ["file-id"] },
+  });
+  // @ts-expect-error No confirmed bulk-copy route exists.
+  void storage["bulk-copy"].$post({
+    param: { spaceId: "space-id" },
+    json: { file_ids: ["file-id"] },
+  });
+}
+
+async function checkStorageManagementInference(client: typeof exactRpc): Promise<void> {
+  const response = await client.spaces[":spaceId"].storage.$get({
+    param: { spaceId: "space-id" },
+    query: { path: "/" },
+  });
+  const data = await rpcJson(response);
+  const name: string = data.files[0].name;
+  const truncated: boolean = data.truncated;
+  void name;
+  void truncated;
+  // @ts-expect-error Storage list records never expose the internal R2 key.
+  void data.files[0].r2_key;
+}
+
 // Referencing the function keeps this type-only check in the compiled program
 // without issuing the endpoint at module load time.
 void checkSetupContract;
@@ -203,6 +278,8 @@ void checkSpaceCrudContract;
 void checkSpaceCrudInference;
 void checkThreadShareContract;
 void checkThreadShareInference;
+void checkStorageManagementContract;
+void checkStorageManagementInference;
 type _SetupCompleteResponseIsExact = SetupCompleteResponseIsExact;
 type _SpaceModelGetPatchAgree = SpaceModelGetPatchAgree;
 type _SpaceModelFieldIsExact = SpaceModelFieldIsExact;
@@ -212,3 +289,6 @@ type _SpaceDeleteResponseIsExact = SpaceDeleteResponseIsExact;
 type _ThreadShareListResponseIsExact = ThreadShareListResponseIsExact;
 type _ThreadShareCreateResponseIsExact = ThreadShareCreateResponseIsExact;
 type _ThreadShareRevokeResponseIsExact = ThreadShareRevokeResponseIsExact;
+type _StorageListFileIsExact = StorageListFileIsExact;
+type _StorageListTruncatedIsExact = StorageListTruncatedIsExact;
+type _StorageBulkDeleteErrorsAreExact = StorageBulkDeleteErrorsAreExact;

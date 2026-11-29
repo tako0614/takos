@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { Space } from "../../worker/shared/types/spaces.ts";
+import type { SpaceStorageFile } from "../../worker/shared/types/storage.ts";
 import type { ThreadShareRecord } from "./shared/types/index.ts";
 
 export type { ThreadShareRecord } from "./shared/types/index.ts";
@@ -190,6 +191,10 @@ type PaginationQuery = {
   offset?: string;
 };
 
+type StorageFileResponse = Omit<SpaceStorageFile, "r2_key">;
+
+type StorageOperationError = { file_id: string; error: string };
+
 export interface SpaceModelOption {
   id: string;
   name: string;
@@ -269,6 +274,52 @@ type KnownApiRouteSchema = {
     $patch: JsonEndpoint<
       ApiRouteParam<"spaceId"> & ApiRouteJson<SpaceModelUpdateRequest>,
       SpaceModelSettingsResponse
+    >;
+  };
+  "/spaces/:spaceId/storage": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteQuery<{ path?: string }>,
+      { files: StorageFileResponse[]; path: string; truncated: boolean }
+    >;
+  };
+  "/spaces/:spaceId/storage/folders": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<{ name: string; parent_path?: string }>,
+      { folder: StorageFileResponse },
+      201
+    >;
+  };
+  "/spaces/:spaceId/storage/:fileId": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"spaceId" | "fileId">,
+      { file: StorageFileResponse }
+    >;
+    $patch: JsonEndpoint<
+      ApiRouteParam<"spaceId" | "fileId"> &
+        ApiRouteJson<{ name?: string; parent_path?: string }>,
+      { file: StorageFileResponse }
+    >;
+    $delete: JsonEndpoint<
+      ApiRouteParam<"spaceId" | "fileId">,
+      { success: true; deleted_count: number }
+    >;
+  };
+  "/spaces/:spaceId/storage/bulk-delete": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<{ file_ids: string[] }>,
+      { success: true; deleted_count: number; error_count: number; failed_ids: string[] }
+    >;
+  };
+  "/spaces/:spaceId/storage/bulk-move": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<{ file_ids: string[]; parent_path: string }>,
+      { moved: StorageFileResponse[]; errors: StorageOperationError[]; success_count: number; error_count: number }
+    >;
+  };
+  "/spaces/:spaceId/storage/bulk-rename": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<{ renames: Array<{ file_id: string; name: string }> }>,
+      { renamed: StorageFileResponse[]; errors: StorageOperationError[]; success_count: number; error_count: number }
     >;
   };
   "/threads/:id/share": {

@@ -1,4 +1,4 @@
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
 import type { Accessor } from "solid-js";
 import type { ChatAttachmentMetadata } from "../views/chat/messageMetadata.ts";
 import { useI18n } from "../store/i18n.ts";
@@ -79,7 +79,7 @@ export function useChatAttachments({
     const currentSpaceId = spaceIdOverride ?? spaceId();
 
     for (const segment of segments) {
-      const res = await rpc.spaces[":spaceId"].storage.folders.$post({
+      const res = await exactRpc.spaces[":spaceId"].storage.folders.$post({
         param: { spaceId: currentSpaceId },
         json: { name: segment, parent_path: parentPath },
       });
