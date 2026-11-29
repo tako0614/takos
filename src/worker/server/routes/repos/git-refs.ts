@@ -4,7 +4,7 @@ import { parseJsonBody } from "../route-auth.ts";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
 import { zValidator } from "../zod-validator.ts";
 import * as gitStore from "../../../application/services/takos-git/index.ts";
-import { toGitBucket } from "./routes.ts";
+import { toGitBucket } from "./shared.ts";
 import {
   AuthorizationError,
   BadRequestError,

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
-import { getTreeFlattenLimitError, type RepoBucketBinding } from "./routes.ts";
+import { getTreeFlattenLimitError, type RepoBucketBinding } from "./shared.ts";
 import {
   InternalError,
   NotFoundError,

@@ -10,7 +10,7 @@ import { requireRepoRead } from "./git-shared.ts";
 import {
   getTreeFlattenLimitError,
   readableCommitErrorResponse,
-} from "./routes.ts";
+} from "./shared.ts";
 import { validatePath } from "../../../shared/utils/path-validation.ts";
 import { diffLinesLcs } from "../../../shared/utils/lcs-diff.ts";
 import { decodeBlobContent } from "../../../shared/utils/unified-diff.ts";

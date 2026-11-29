@@ -6,7 +6,7 @@ import { zValidator } from "../zod-validator.ts";
 import * as gitStore from "../../../application/services/takos-git/index.ts";
 import { toApiRepositoryFromDb } from "../../../application/services/source/repos.ts";
 import { requireRepoRead } from "./git-shared.ts";
-import { getTreeFlattenLimitError } from "./routes.ts";
+import { getTreeFlattenLimitError } from "./shared.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { repositories } from "../../../infra/db/schema.ts";
 import { eq } from "drizzle-orm";

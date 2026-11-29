@@ -6,7 +6,7 @@ import {
   encodeBase64,
   readableCommitErrorResponse,
   toGitBucket,
-} from "./routes.ts";
+} from "./shared.ts";
 import {
   BadRequestError,
   InternalError,

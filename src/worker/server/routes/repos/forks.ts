@@ -13,7 +13,7 @@ import {
 } from "@takos/worker-platform-utils/errors";
 import { zValidator } from "../zod-validator.ts";
 import * as gitStore from "../../../application/services/takos-git/index.ts";
-import { sanitizeRepoName } from "./routes.ts";
+import { sanitizeRepoName } from "./shared.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { accounts, repositories } from "../../../infra/db/schema.ts";
 import { and, eq, sql } from "drizzle-orm";

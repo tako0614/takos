@@ -33,19 +33,6 @@ import { invalidateCacheOnMutation } from "../../middleware/cache.ts";
 import { logError, logWarn } from "../../../shared/utils/logger.ts";
 import { requireFound } from "../validation-utils.ts";
 
-// Re-export shared utilities so existing sibling imports (e.g. `from './routes.ts'`) keep working.
-export {
-  encodeBase64,
-  generateExploreInvalidationUrls,
-  getTreeFlattenLimitError,
-  type GitBucket,
-  readableCommitErrorResponse,
-  type RepoBucketBinding,
-  sanitizeRepoName,
-  toGitBucket,
-  type TreeFlattenLimitErrorCode,
-} from "./shared.ts";
-
 import { generateExploreInvalidationUrls } from "./shared.ts";
 import {
   cleanupRepoGitObjects,
