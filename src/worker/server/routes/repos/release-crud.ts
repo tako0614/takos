@@ -4,7 +4,7 @@ import { generateId, parsePagination } from "../../../shared/utils/index.ts";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
 import { zValidator } from "../zod-validator.ts";
 import { requireRepoRead } from "./git-shared.ts";
-import { generateExploreInvalidationUrls } from "./routes.ts";
+import { generateExploreInvalidationUrls } from "./shared.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import {
   accounts,

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { generateId } from "../../../shared/utils/index.ts";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
 import { requireRepoRead } from "./git-shared.ts";
-import { generateExploreInvalidationUrls } from "./routes.ts";
+import { generateExploreInvalidationUrls } from "./shared.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { repoReleaseAssets, repoReleases } from "../../../infra/db/schema.ts";
 import { and, asc, eq } from "drizzle-orm";

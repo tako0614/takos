@@ -4,7 +4,7 @@ import {
   type GitBucket,
   type RepoBucketBinding,
   toGitBucket,
-} from "./routes.ts";
+} from "./shared.ts";
 
 export interface FileEntry {
   path: string;
