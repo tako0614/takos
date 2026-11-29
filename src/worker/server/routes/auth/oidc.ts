@@ -30,12 +30,12 @@ import { logError } from "../../../shared/utils/logger.ts";
 import type { OptionalAuthRouteEnv } from "../route-auth.ts";
 import { errorPage } from "./html.ts";
 import { provisionOidcUser, sanitizeReturnTo } from "./provisioning.ts";
-import { takosumiAppClaims, takosumiWorkspaceId } from "./takosumi-app-claims.ts";
+import { takosumiAppClaims, takosumiWorkspaceId } from "../../../application/services/identity/takosumi-app-claims.ts";
 import { exchangeAuthorizationCode } from "./oidc-token-exchange.ts";
 import {
   storeAccountsDelegation,
   TAKOS_ACCOUNTS_OAUTH_SCOPES,
-} from "./accounts-delegation.ts";
+} from "../../../application/services/identity/accounts-delegation.ts";
 import { and, eq } from "drizzle-orm";
 import {
   type TtlMs,

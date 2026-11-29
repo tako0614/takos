@@ -21,7 +21,7 @@ import { authOidcRouter } from "../oidc.ts";
 import {
   accountsDelegatedAuthorization,
   storeAccountsDelegation,
-} from "../accounts-delegation.ts";
+} from "../../../../application/services/identity/accounts-delegation.ts";
 
 type StoredOidcState = {
   state: string;

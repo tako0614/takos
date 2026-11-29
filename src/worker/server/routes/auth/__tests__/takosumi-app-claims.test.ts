@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { takosumiAppClaims } from "../takosumi-app-claims.ts";
+import { takosumiAppClaims } from "../../../../application/services/identity/takosumi-app-claims.ts";
 
 describe("Takosumi app sign-in claims", () => {
   test("owner, member and ordinary accounts bind to this app without memberships", () => {

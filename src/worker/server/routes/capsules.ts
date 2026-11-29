@@ -31,7 +31,7 @@ import {
   spaceAccess,
   type SpaceAccessRouteEnv,
 } from "./route-auth.ts";
-import { accountsDelegatedAuthorization } from "./auth/accounts-delegation.ts";
+import { accountsDelegatedAuthorization } from "../../application/services/identity/accounts-delegation.ts";
 import { takosumiSessionApiUrl } from "../../application/services/takosumi-control-paths.ts";
 
 type InstallableAppApplyBody = {
