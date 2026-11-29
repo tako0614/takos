@@ -100,6 +100,58 @@ test("exactRpc is the existing runtime RPC proxy", () => {
     exactRpc.spaces[":spaceId"].$path({ param: { spaceId: "space-id" } }),
     "/spaces/space-id",
   );
+  assertEquals(
+    exactRpc.threads[":id"].shares[":shareId"].revoke.$path({
+      param: { id: "thread-id", shareId: "share-id" },
+    }),
+    "/threads/thread-id/shares/share-id/revoke",
+  );
+});
+
+test("exact thread share calls preserve list, create, and revoke requests", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: Array<{ path: string; method: string; body: string | null }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      requests.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : null,
+      });
+      return Promise.resolve(
+        new Response(JSON.stringify({ success: true }), {
+          status: init?.method === "POST" && requests.length === 2 ? 201 : 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }) as typeof fetch;
+
+    await exactRpc.threads[":id"].shares.$get({
+      param: { id: "thread-id" },
+    });
+    await exactRpc.threads[":id"].share.$post({
+      param: { id: "thread-id" },
+      json: { mode: "password", password: "fixture-password", expires_in_days: 7 },
+    });
+    await exactRpc.threads[":id"].shares[":shareId"].revoke.$post({
+      param: { id: "thread-id", shareId: "share-id" },
+    });
+    assertEquals(requests, [
+      { path: "/api/threads/thread-id/shares", method: "GET", body: null },
+      {
+        path: "/api/threads/thread-id/share",
+        method: "POST",
+        body: '{"mode":"password","password":"fixture-password","expires_in_days":7}',
+      },
+      {
+        path: "/api/threads/thread-id/shares/share-id/revoke",
+        method: "POST",
+        body: null,
+      },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("exact space CRUD calls keep the existing POST, PATCH, and DELETE requests", async () => {

@@ -1,23 +1,11 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
+import type { ThreadShareWithLinks } from "takos-api-contract/rpc-types";
 import { getErrorMessage } from "../lib/errors.ts";
 import { useI18n } from "../store/i18n.ts";
 import { useToast } from "../store/toast.ts";
 
-export type ThreadShare = {
-  id: string;
-  thread_id: string;
-  space_id: string;
-  created_by: string | null;
-  token: string;
-  mode: "public" | "password";
-  expires_at: string | null;
-  revoked_at: string | null;
-  last_accessed_at: string | null;
-  created_at: string;
-  share_path: string;
-  share_url: string;
-};
+export type ThreadShare = ThreadShareWithLinks;
 
 export interface UseChatSharingReturn {
   showShareModal: Accessor<boolean>;
@@ -110,11 +98,11 @@ export function useChatSharing(
     setSharesLoading(true);
     setShareError(null);
     try {
-      const res = await rpc.threads[":id"].shares.$get({
+      const res = await exactRpc.threads[":id"].shares.$get({
         param: { id: context.id },
       });
       if (!isCurrent()) return;
-      const data = await rpcJson<{ shares: ThreadShare[] }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       if (!isCurrent()) return;
       setShares(data.shares || []);
     } catch (err) {
@@ -152,7 +140,7 @@ export function useChatSharing(
       const expires_in_days = expiresStr
         ? Number.parseInt(expiresStr, 10)
         : undefined;
-      const res = await rpc.threads[":id"].share.$post({
+      const res = await exactRpc.threads[":id"].share.$post({
         param: { id: context.id },
         json: {
           mode,
@@ -164,10 +152,7 @@ export function useChatSharing(
         },
       });
       if (!context.isCurrent()) return;
-      const data = await rpcJson<{ share: ThreadShare; share_url: string }>(
-        res,
-        { isCurrent: context.isCurrent },
-      );
+      const data = await rpcJson(res, { isCurrent: context.isCurrent });
       if (!context.isCurrent()) return;
       showToast("success", t("created"));
       if (data.share_url) {
@@ -195,7 +180,7 @@ export function useChatSharing(
     const context = captureContext();
     if (!context.isCurrent()) return;
     try {
-      const res = await rpc.threads[":id"].shares[":shareId"].revoke.$post({
+      const res = await exactRpc.threads[":id"].shares[":shareId"].revoke.$post({
         param: { id: context.id, shareId },
       });
       if (!context.isCurrent()) return;

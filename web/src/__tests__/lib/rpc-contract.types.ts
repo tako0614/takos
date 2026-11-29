@@ -42,6 +42,24 @@ type SpaceDeleteResponse = InferResponseType<
 type SpaceDeleteResponseIsExact = Assert<
   Equal<SpaceDeleteResponse, { success: true }>
 >;
+type ThreadShareListResponse = InferResponseType<
+  typeof exactRpc.threads[":id"]["shares"]["$get"]
+>;
+type ThreadShareListResponseIsExact = Assert<
+  Equal<ThreadShareListResponse["shares"][number]["mode"], "public" | "password">
+>;
+type ThreadShareCreateResponse = InferResponseType<
+  typeof exactRpc.threads[":id"]["share"]["$post"]
+>;
+type ThreadShareCreateResponseIsExact = Assert<
+  Equal<ThreadShareCreateResponse["password_required"], boolean>
+>;
+type ThreadShareRevokeResponse = InferResponseType<
+  typeof exactRpc.threads[":id"]["shares"][":shareId"]["revoke"]["$post"]
+>;
+type ThreadShareRevokeResponseIsExact = Assert<
+  Equal<ThreadShareRevokeResponse, { success: true }>
+>;
 
 function checkSetupContract(client: typeof exactRpc): void {
   // Known no-body endpoints accept an omitted argument.
@@ -131,6 +149,51 @@ async function checkSpaceCrudInference(client: typeof exactRpc): Promise<void> {
   void data.spaces;
 }
 
+function checkThreadShareContract(client: typeof exactRpc): void {
+  void client.threads[":id"].shares.$get({ param: { id: "thread-id" } });
+  void client.threads[":id"].share.$post({
+    param: { id: "thread-id" },
+    json: { mode: "password", expires_in_days: 7 },
+  });
+  void client.threads[":id"].shares[":shareId"].revoke.$post({
+    param: { id: "thread-id", shareId: "share-id" },
+  });
+
+  // @ts-expect-error List requires a thread id.
+  void client.threads[":id"].shares.$get();
+  // @ts-expect-error Create requires its JSON body.
+  void client.threads[":id"].share.$post({ param: { id: "thread-id" } });
+  void client.threads[":id"].share.$post({
+    param: { id: "thread-id" },
+    // @ts-expect-error The route accepts a numeric expiration in days.
+    json: { expires_in_days: "7" },
+  });
+  void client.threads[":id"].shares[":shareId"].revoke.$post({
+    // @ts-expect-error Revoke requires both path parameters.
+    param: { id: "thread-id" },
+  });
+}
+
+async function checkThreadShareInference(client: typeof exactRpc): Promise<void> {
+  const response = await client.threads[":id"].shares.$get({
+    param: { id: "thread-id" },
+  });
+  const data = await rpcJson(response);
+  const shareUrl: string = data.shares[0].share_url;
+  void shareUrl;
+  // @ts-expect-error A listed share has no password hash.
+  void data.shares[0].password_hash;
+
+  const created = await rpcJson(await client.threads[":id"].share.$post({
+    param: { id: "thread-id" },
+    json: { mode: "public" },
+  }));
+  const passwordRequired: boolean = created.password_required;
+  void passwordRequired;
+  // @ts-expect-error The create response share has no list-only links.
+  void created.share.share_url;
+}
+
 // Referencing the function keeps this type-only check in the compiled program
 // without issuing the endpoint at module load time.
 void checkSetupContract;
@@ -138,9 +201,14 @@ void checkSpaceModelContract;
 void checkSpaceModelInference;
 void checkSpaceCrudContract;
 void checkSpaceCrudInference;
+void checkThreadShareContract;
+void checkThreadShareInference;
 type _SetupCompleteResponseIsExact = SetupCompleteResponseIsExact;
 type _SpaceModelGetPatchAgree = SpaceModelGetPatchAgree;
 type _SpaceModelFieldIsExact = SpaceModelFieldIsExact;
 type _SpaceCreateResponseIsExact = SpaceCreateResponseIsExact;
 type _SpaceUpdateResponseIsExact = SpaceUpdateResponseIsExact;
 type _SpaceDeleteResponseIsExact = SpaceDeleteResponseIsExact;
+type _ThreadShareListResponseIsExact = ThreadShareListResponseIsExact;
+type _ThreadShareCreateResponseIsExact = ThreadShareCreateResponseIsExact;
+type _ThreadShareRevokeResponseIsExact = ThreadShareRevokeResponseIsExact;

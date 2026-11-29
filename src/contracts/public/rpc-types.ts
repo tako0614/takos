@@ -232,6 +232,31 @@ export interface SpaceUpdateRequest {
   security_posture?: Space["security_posture"];
 }
 
+export interface ThreadShareRecord {
+  id: string;
+  thread_id: string;
+  space_id: string;
+  created_by: string | null;
+  token: string;
+  mode: "public" | "password";
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_accessed_at: string | null;
+  created_at: string;
+}
+
+export interface ThreadShareWithLinks extends ThreadShareRecord {
+  share_path: string;
+  share_url: string;
+}
+
+export interface ThreadShareCreateRequest {
+  mode?: string;
+  password?: string;
+  expires_at?: string;
+  expires_in_days?: number;
+}
+
 type KnownApiRouteSchema = {
   "/setup/complete": {
     $post: JsonEndpoint<ApiRouteNoBody, { success: true }>;
@@ -254,6 +279,30 @@ type KnownApiRouteSchema = {
     $patch: JsonEndpoint<
       ApiRouteParam<"spaceId"> & ApiRouteJson<SpaceModelUpdateRequest>,
       SpaceModelSettingsResponse
+    >;
+  };
+  "/threads/:id/share": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"id"> & ApiRouteJson<ThreadShareCreateRequest>,
+      {
+        share: ThreadShareRecord;
+        share_path: string;
+        share_url: string;
+        password_required: boolean;
+      },
+      201
+    >;
+  };
+  "/threads/:id/shares": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"id">,
+      { shares: ThreadShareWithLinks[] }
+    >;
+  };
+  "/threads/:id/shares/:shareId/revoke": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"id" | "shareId">,
+      { success: true }
     >;
   };
   "/me/privacy": {
