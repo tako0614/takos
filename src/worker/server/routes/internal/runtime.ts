@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Env } from "../../../shared/types/index.ts";
-import { validateInternalApiAccess } from "../../middleware/internal-access.ts";
+import { internalAccessFailure } from "./access.ts";
 import { resolveRuntimeCapabilities } from "../../../platform/runtime-capabilities.ts";
 import {
   ensureSchemaReady,
@@ -15,19 +15,6 @@ import {
 // which capabilities this deployment actually has, and where the D1 schema
 // stands. Both are exempt from the schema gate (`schema-gate.ts`), so they
 // still answer while migration is pending or after it failed.
-
-function internalAccessFailure(
-  c: { req: { url: string; header(name: string): string | undefined }; env: Env },
-): { status: 403; body: { error: { code: string; message: string } } } | null {
-  const access = validateInternalApiAccess(c.req.url, c.env, (name) =>
-    c.req.header(name),
-  );
-  if (access.ok) return null;
-  return {
-    status: access.status,
-    body: { error: { code: "FORBIDDEN", message: access.message } },
-  };
-}
 
 export const runtimeOperatorRoutes = new Hono<{ Bindings: Env }>();
 
