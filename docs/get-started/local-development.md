@@ -7,7 +7,7 @@ Docker Compose を使って、Takos の全サービスをローカルで動か�
 
 ## 必要なもの
 
-- Bun 1.x
+- Bun 1.4.3 以降。ルートの `bun.lock` はバージョン3で、CIとTakosのDockerイメージでは Bun 1.4.3 を使います。
 - Docker (current stable)
 - Docker Compose V2
 
