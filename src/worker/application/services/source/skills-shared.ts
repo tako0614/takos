@@ -11,14 +11,14 @@ import {
 } from "../agent/managed-skills.ts";
 import {
   applySkillAvailability,
+  toSkillCatalogEntry,
+} from "../agent/skill-resolution.ts";
+import {
   cloneExecutionContract,
+  type CustomSkillMetadata,
   type SkillCatalogEntry,
   type SkillContext,
-  toSkillCatalogEntry,
-} from "../agent/skills.ts";
-import type {
-  CustomSkillMetadata,
-  SkillLocale,
+  type SkillLocale,
 } from "../agent/skill-contracts.ts";
 import {
   hasSkillTemplate,
