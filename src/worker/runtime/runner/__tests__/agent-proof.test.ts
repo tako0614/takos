@@ -240,6 +240,63 @@ test("run queue dispatch accepts agent container control RPC side effects", asyn
   );
 });
 
+test("complete-run keeps a post-commit exception retryable and replays the committed outcome", async () => {
+  const state = createQueuedAgentProofState(
+    "run_post_commit_retry",
+    "finish once",
+  );
+  state.run.status = "running";
+  state.run.serviceId = "service_post_commit_retry";
+  state.run.leaseVersion = 1;
+  state.run.engineCheckpoint = "r2:agent-checkpoints/committed.json";
+  const deletedKeys: string[] = [];
+  const env = {
+    ...createAgentProofEnv(state, []),
+    TAKOS_OFFLOAD: {
+      delete(key: string) {
+        deletedKeys.push(key);
+        if (deletedKeys.length === 1) {
+          throw new Error("checkpoint cleanup failed synchronously");
+        }
+        return Promise.reject(new Error("checkpoint cleanup rejected"));
+      },
+    },
+  };
+  const completion = {
+    runId: state.run.id,
+    serviceId: state.run.serviceId,
+    leaseVersion: state.run.leaseVersion,
+    status: "completed",
+    usage: { inputTokens: 1, outputTokens: 1 },
+    output: "done",
+    messages: [{ role: "assistant", content: "done" }],
+  };
+
+  const first = await handleCompleteRun(completion, env as never);
+  assertEquals(first.status, 500);
+  assertEquals(await first.json(), { error: "Internal proxy error" });
+  assertEquals(state.run.status, "completed");
+  assertEquals(state.messages.length, 1);
+  assertEquals(state.runEvents.length, 1);
+  assertEquals(state.notifierPayloads.length, 0);
+  assertEquals(deletedKeys, ["agent-checkpoints/committed.json"]);
+
+  const retry = await handleCompleteRun(completion, env as never);
+  assertEquals(retry.status, 200);
+  assertEquals(await retry.json(), {
+    success: true,
+    committed: true,
+    idempotent: true,
+  });
+  assertEquals(state.messages.length, 1);
+  assertEquals(state.runEvents.length, 1);
+  assertEquals(state.notifierPayloads.length, 2);
+  assertEquals(deletedKeys, [
+    "agent-checkpoints/committed.json",
+    "agent-checkpoints/committed.json",
+  ]);
+});
+
 test("run queue does not persist a host receipt after the acknowledged lease is replaced", async () => {
   const state = createQueuedAgentProofState(
     "run_dispatch_receipt_fence",
@@ -731,6 +788,7 @@ function selectFirst(
       serviceId: state.run.serviceId,
       leaseVersion: state.run.leaseVersion,
       completionKey: state.run.completionKey,
+      engineCheckpoint: state.run.engineCheckpoint,
       requesterAccountId: state.run.requesterAccountId,
       model: "gpt-5.5",
     };
@@ -998,6 +1056,9 @@ function createRawStatement(state: AgentProofState, sql: string) {
             const rowCount = (values.length - predicateSize) / rowSize;
             for (let index = 0; index < rowCount; index++) {
               const offset = index * rowSize;
+              if (state.messages.some((message) => message.id === values[offset])) {
+                continue;
+              }
               state.messages.push({
                 id: String(values[offset]),
                 threadId: state.run.threadId,
@@ -1025,6 +1086,10 @@ function createRawStatement(state: AgentProofState, sql: string) {
             return { results: [], meta: { changes: rowCount } };
           }
           if (sql.includes('INSERT INTO "run_events"')) {
+            const duplicate = state.runEvents.some(
+              (event) => event.eventKey === values[1],
+            );
+            if (duplicate) return { results: [], meta: { changes: 0 } };
             if (
               values[0] === "executor_dispatch_receipt" &&
               sql.includes('r."service_id" = ?')
@@ -1033,10 +1098,7 @@ function createRawStatement(state: AgentProofState, sql: string) {
                 values[4] === state.run.id &&
                 values[5] === state.run.serviceId &&
                 values[6] === state.run.leaseVersion;
-              const duplicate = state.runEvents.some(
-                (event) => event.eventKey === values[1],
-              );
-              if (!ownsAcknowledgedLease || duplicate) {
+              if (!ownsAcknowledgedLease) {
                 return { results: [], meta: { changes: 0 } };
               }
             }
