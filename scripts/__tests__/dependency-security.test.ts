@@ -1,197 +1,87 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-
 import {
   validateAuditFindings,
-  validateReviewWindow,
-  validateWaiverScope,
-  validateVulnerableToolOccurrences,
+  validateExpectedToolchain,
+  validateInstalledToolVersions,
+  validateLockedTools,
+  validateOfflineToolchain,
+  parseAuditOutput,
 } from "../validate-dependency-security.ts";
 
-// Keep the historical fixture fixed so renewals cannot move the expiry regression.
-const evidence = {
-  kind: "takos.dependency-audit-waivers@v1" as const,
-  reviewedAt: "2026-07-22",
-  reviewAfter: "2026-08-05",
-  scope: {
-    owner: "vitepress" as const,
-    ownerVersion: "1.6.4",
-    ownerDependencyRange: "^5.4.14",
-    viteVersion: "5.4.21",
-    esbuildVersion: "0.21.5",
-    vulnerableOccurrences: [
-      {
-        package: "esbuild" as const,
-        version: "0.21.5",
-        path: "node_modules/vitepress/node_modules/vite/node_modules/esbuild/package.json",
-      },
-      {
-        package: "vite" as const,
-        version: "5.4.21",
-        path: "node_modules/vitepress/node_modules/vite/package.json",
-      },
-    ],
-    devOnly: true as const,
-    productionReachable: false as const,
-    condition: "Windows development server only",
-    upstreamTracking: "https://github.com/vuejs/vitepress/releases",
-    removeWhen: "Remove after a stable VitePress release accepts a fixed Vite.",
-  },
-  advisories: [
-    {
-      package: "vite",
-      id: 1123525,
-      url: "https://github.com/advisories/GHSA-fx2h-pf6j-xcff",
-      title: "vite: `server.fs.deny` bypass on Windows alternate paths",
-      severity: "high",
-      vulnerableVersions: "<=6.4.2",
-    },
-  ],
+const manifest = {
+  devDependencies: { vitepress: "^1.6.4", vite: "8.4.0" },
+  overrides: { "vitepress>vite": "6.4.6" },
 };
+const vitepress = { name: "vitepress", version: "1.6.4", dependencies: { vite: "^5.4.14" } };
+const docsVite = { name: "vite", version: "6.4.6" };
+const docsEsbuild = { name: "esbuild", version: "0.25.12" };
+const webVite = { name: "vite", version: "8.4.0" };
+const installed = [
+  { package: "vite" as const, version: "8.4.0", path: "node_modules/vite/package.json" },
+  { package: "vite" as const, version: "6.4.6", path: "node_modules/vitepress/node_modules/vite/package.json" },
+  { package: "esbuild" as const, version: "0.25.12", path: "node_modules/vitepress/node_modules/vite/node_modules/esbuild/package.json" },
+];
 
-const audit = {
-  vite: [
-    {
-      id: 1123525,
-      url: "https://github.com/advisories/GHSA-fx2h-pf6j-xcff",
-      title: "vite: `server.fs.deny` bypass on Windows alternate paths",
-      severity: "high",
-      vulnerable_versions: "<=6.4.2",
-    },
-  ],
-};
+const advisory = (severity: string) => ({ id: 1, url: "https://example.invalid/advisory", severity });
 
 describe("dependency security gate", () => {
-  test("rejects impossible calendar dates, future reviews, and unbounded renewals", () => {
-    expect(
-      validateReviewWindow(
-        { ...evidence, reviewedAt: "2026-02-30" },
-        "2026-07-22",
-      ),
-    ).toEqual(["the waiver reviewedAt date is invalid"]);
-    expect(
-      validateReviewWindow(
-        { ...evidence, reviewAfter: "2026-08-32" },
-        "2026-07-22",
-      ),
-    ).toEqual(["the waiver reviewAfter date is invalid"]);
-    expect(validateReviewWindow(evidence, "2026-07-21")).toEqual([
-      "the waiver reviewedAt date is in the future",
-    ]);
-    expect(
-      validateReviewWindow(
-        { ...evidence, reviewAfter: "2026-08-06" },
-        "2026-07-22",
-      ),
-    ).toEqual(["the waiver review window must not exceed 14 days"]);
-    expect(
-      validateReviewWindow(
-        { ...evidence, reviewAfter: "2026-07-21" },
-        "2026-07-22",
-      ),
-    ).toEqual(["the waiver review window ends before it starts"]);
-    expect(validateReviewWindow(evidence, evidence.reviewAfter)).toEqual([]);
+  test("accepts an empty audit and the exact fixed installed paths", () => {
+    expect(validateAuditFindings({})).toEqual([]);
+    expect(validateInstalledToolVersions(installed)).toEqual([]);
+    expect(validateExpectedToolchain(manifest, vitepress, docsVite, docsEsbuild, webVite)).toEqual([]);
   });
 
-  test("keeps the repository waiver current and confined to the reviewed dev-only scope", () => {
-    const reviewed = JSON.parse(
-      readFileSync(
-        new URL("../../security/dependency-audit-waivers.json", import.meta.url),
-        "utf8",
-      ),
-    ) as typeof evidence;
-    expect(
-      validateReviewWindow(reviewed, new Date().toISOString().slice(0, 10)),
-    ).toEqual([]);
-    const rootPackage = JSON.parse(
-      readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
+  test("reads the actual installed graph and lockfile without audit network access", () => {
+    expect(validateOfflineToolchain()).toEqual([]);
+  });
+
+  test("rejects an old Vite in the lockfile even when another path is fixed", () => {
+    const source = readFileSync(new URL("../../bun.lock", import.meta.url), "utf8");
+    const lock = (Bun as unknown as { JSONC: { parse: (source: string) => unknown } }).JSONC.parse(source) as {
+      packages: Record<string, [string, ...unknown[]]>;
     };
-    expect(
-      validateWaiverScope(
-        rootPackage,
-        {
-          name: "vitepress",
-          version: "1.6.4",
-          dependencies: { vite: "^5.4.14" },
-        },
-        { name: "vite", version: "5.4.21" },
-        { name: "esbuild", version: "0.21.5" },
-        reviewed,
-      ),
-    ).toEqual([]);
+    expect(validateLockedTools(lock)).toEqual([]);
+    const stale = { ...lock, packages: { ...lock.packages, "vitepress/vite": ["vite@5.4.21"] as [string] } };
+    expect(validateLockedTools(stale).length).toBeGreaterThan(0);
   });
 
-  test("accepts only the exact reviewed dev-only advisory", () => {
-    expect(validateAuditFindings(audit, evidence)).toEqual([]);
-    expect(validateReviewWindow(evidence, "2026-07-22")).toEqual([]);
-    expect(
-      validateVulnerableToolOccurrences(
-        evidence.scope.vulnerableOccurrences,
-        evidence,
-      ),
-    ).toEqual([]);
-    expect(
-      validateWaiverScope(
-        { devDependencies: { vitepress: "^1.6.4" } },
-        {
-          name: "vitepress",
-          version: "1.6.4",
-          dependencies: { vite: "^5.4.14" },
-        },
-        { name: "vite", version: "5.4.21" },
-        { name: "esbuild", version: "0.21.5" },
-        evidence,
-      ),
-    ).toEqual([]);
+  test("rejects every new advisory, including high, critical and moderate", () => {
+    for (const severity of ["high", "critical", "moderate"]) {
+      expect(validateAuditFindings({ unexpected: [advisory(severity)] }).length).toBeGreaterThan(0);
+    }
   });
 
-  test("rejects a new advisory and a changed dependency path", () => {
-    const changedAudit = {
-      ...audit,
-      unexpected: [
-        {
-          id: 1,
-          url: "https://example.invalid/advisory",
-          title: "unexpected production issue",
-          severity: "critical",
-          vulnerable_versions: "*",
-        },
-      ],
+  test("rejects malformed audit output", () => {
+    expect(() => parseAuditOutput("[]")).toThrow();
+    expect(() => parseAuditOutput('{"vite":{}}')).toThrow();
+    expect(() => parseAuditOutput('{"vite":[{"severity":"high"}]}')).toThrow();
+    expect(parseAuditOutput("{}")).toEqual({});
+  });
+
+  test("rejects old vulnerable packages at any logical installed path", () => {
+    expect(validateInstalledToolVersions([
+      ...installed,
+      { package: "vite", version: "5.4.21", path: "node_modules/other/node_modules/vite/package.json" },
+    ]).length).toBeGreaterThan(0);
+    expect(validateInstalledToolVersions([
+      ...installed,
+      { package: "esbuild", version: "0.21.5", path: "node_modules/other/node_modules/esbuild/package.json" },
+    ]).length).toBeGreaterThan(0);
+  });
+
+  test("rejects stale VitePress subtree or a changed root Web Vite", () => {
+    expect(validateExpectedToolchain(manifest, vitepress, { ...docsVite, version: "5.4.21" }, docsEsbuild, webVite).length).toBeGreaterThan(0);
+    expect(validateExpectedToolchain(manifest, vitepress, docsVite, { ...docsEsbuild, version: "0.21.5" }, webVite).length).toBeGreaterThan(0);
+    expect(validateExpectedToolchain(manifest, vitepress, docsVite, docsEsbuild, { ...webVite, version: "6.4.6" }).length).toBeGreaterThan(0);
+    expect(validateExpectedToolchain({ ...manifest, dependencies: { vitepress: "^1.6.4" } }, vitepress, docsVite, docsEsbuild, webVite).length).toBeGreaterThan(0);
+  });
+
+  test("the complete owner gate invokes the offline dependency validator after the build", () => {
+    const packageJson = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+      scripts: Record<string, string>;
     };
-    expect(
-      validateAuditFindings(changedAudit, evidence).length,
-    ).toBeGreaterThan(0);
-    expect(validateReviewWindow(evidence, "2026-08-06")).toEqual([
-      "the dependency waiver review window expired on 2026-08-05",
-    ]);
-    expect(
-      validateVulnerableToolOccurrences(
-        [
-          ...evidence.scope.vulnerableOccurrences,
-          {
-            package: "vite",
-            version: "5.4.21",
-            path: "node_modules/production-server/node_modules/vite/package.json",
-          },
-        ],
-        evidence,
-      ).length,
-    ).toBeGreaterThan(0);
-    expect(
-      validateWaiverScope(
-        { dependencies: { vitepress: "^1.6.4" } },
-        {
-          name: "vitepress",
-          version: "1.6.4",
-          dependencies: { vite: "^5.4.14" },
-        },
-        { name: "vite", version: "6.4.3" },
-        { name: "esbuild", version: "0.21.5" },
-        evidence,
-      ).length,
-    ).toBeGreaterThan(0);
+    expect(packageJson.scripts.check).toContain("bun run build && bun run validate:dependency-security:offline");
+    expect(packageJson.scripts.check).not.toContain("bun run validate:dependency-security &&");
   });
 });
