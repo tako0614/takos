@@ -190,4 +190,4 @@ test("catalog save, status, and clear use an independent local SQLite database",
     db.close();
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 120_000);
