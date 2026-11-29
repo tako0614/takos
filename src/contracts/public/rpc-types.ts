@@ -355,6 +355,30 @@ type KnownApiRouteSchema = {
       { renamed: StorageFileResponse[]; errors: StorageOperationError[]; success_count: number; error_count: number }
     >;
   };
+  "/spaces/:spaceId/storage/upload-url": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<{
+        name: string;
+        parent_path?: string;
+        size: number;
+        mime_type?: string;
+      }>,
+      { file_id: string; upload_url: string; r2_key: string; expires_at: string },
+      201
+    >;
+  };
+  "/spaces/:spaceId/storage/confirm-upload": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<{ file_id: string; sha256?: string }>,
+      { file: StorageFileResponse }
+    >;
+  };
+  "/spaces/:spaceId/storage/download-url": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteQuery<{ file_id?: string }>,
+      { download_url: string; expires_at: string; file: StorageFileResponse }
+    >;
+  };
   "/spaces/:spaceId/agent-tasks": {
     $get: JsonEndpoint<
       ApiRouteParam<"spaceId"> & {

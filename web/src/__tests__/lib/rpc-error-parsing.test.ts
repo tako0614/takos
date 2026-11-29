@@ -263,6 +263,89 @@ test("exact storage management calls preserve paths, methods, and JSON bodies", 
   }
 });
 
+test("exact storage transfer metadata calls preserve URL, method, body, headers, and success status", async () => {
+  const originalFetch = globalThis.fetch;
+  const file = {
+    id: "file-a",
+    space_id: "space-a",
+    parent_id: null,
+    name: "notes.txt",
+    path: "/docs/notes.txt",
+    type: "file",
+    size: 5,
+    mime_type: "text/plain",
+    sha256: null,
+    uploaded_by: "user-a",
+    created_at: "2026-11-29T00:00:00.000Z",
+    updated_at: "2026-11-29T00:00:00.000Z",
+  };
+  const requests: Array<{
+    path: string;
+    method: string;
+    body: string | null;
+    contentType: string | null;
+  }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      const path = String(input);
+      requests.push({
+        path,
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : null,
+        contentType: new Headers(init?.headers).get("content-type"),
+      });
+      const payload = path.endsWith("/upload-url")
+        ? { file_id: "file-a", upload_url: "/upload-a", r2_key: "key-a", expires_at: "tomorrow" }
+        : path.endsWith("/confirm-upload")
+        ? { file }
+        : { download_url: "/download-a", expires_at: "tomorrow", file };
+      return Promise.resolve(new Response(JSON.stringify(payload), {
+        status: path.endsWith("/upload-url") ? 201 : 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    }) as typeof fetch;
+
+    const storage = exactRpc.spaces[":spaceId"].storage;
+    const chatUpload = await storage["upload-url"].$post({
+      param: { spaceId: "space-a" },
+      json: { name: "chat.txt", parent_path: "/chat-attachments/thread-a", size: 4, mime_type: "text/plain" },
+    });
+    assertEquals(chatUpload.status, 201);
+    assertEquals((await rpcJson(chatUpload)).file_id, "file-a");
+    const spaceUpload = await storage["upload-url"].$post({
+      param: { spaceId: "space-a" },
+      json: { name: "notes.txt", parent_path: "/docs", size: 5, mime_type: "text/plain" },
+    });
+    assertEquals(spaceUpload.status, 201);
+    const chatConfirmed = await storage["confirm-upload"].$post({
+      param: { spaceId: "space-a" },
+      json: { file_id: "file-a" },
+    });
+    assertEquals(chatConfirmed.status, 200);
+    assertEquals((await rpcJson(chatConfirmed)).file.name, "notes.txt");
+    const spaceConfirmed = await storage["confirm-upload"].$post({
+      param: { spaceId: "space-a" },
+      json: { file_id: "file-a" },
+    });
+    assertEquals(spaceConfirmed.status, 200);
+    const downloaded = await storage["download-url"].$get({
+      param: { spaceId: "space-a" },
+      query: { file_id: "file-a" },
+    });
+    assertEquals(downloaded.status, 200);
+    assertEquals((await rpcJson(downloaded)).download_url, "/download-a");
+    assertEquals(requests, [
+      { path: "/api/spaces/space-a/storage/upload-url", method: "POST", body: '{"name":"chat.txt","parent_path":"/chat-attachments/thread-a","size":4,"mime_type":"text/plain"}', contentType: "application/json" },
+      { path: "/api/spaces/space-a/storage/upload-url", method: "POST", body: '{"name":"notes.txt","parent_path":"/docs","size":5,"mime_type":"text/plain"}', contentType: "application/json" },
+      { path: "/api/spaces/space-a/storage/confirm-upload", method: "POST", body: '{"file_id":"file-a"}', contentType: "application/json" },
+      { path: "/api/spaces/space-a/storage/confirm-upload", method: "POST", body: '{"file_id":"file-a"}', contentType: "application/json" },
+      { path: "/api/spaces/space-a/storage/download-url?file_id=file-a", method: "GET", body: null, contentType: null },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("exact agent task CRUD keeps the existing HTTP requests and JSON reads", async () => {
   const originalFetch = globalThis.fetch;
   const requests: Array<{
