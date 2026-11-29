@@ -94,9 +94,9 @@ export function coerceValue(raw: string, type?: KVValueType): unknown {
  * Serialise an incoming value (string, ArrayBuffer or ReadableStream) into a
  * plain string suitable for storage.
  */
-export async function serializeValue(
+export function serializeValue(
   value: string | ArrayBuffer | ReadableStream,
-): Promise<string> {
+): string | Promise<string> {
   if (typeof value === "string") return value;
 
   if (value instanceof ArrayBuffer) {
@@ -104,19 +104,21 @@ export async function serializeValue(
   }
 
   // ReadableStream
-  const reader = (value as ReadableStream).getReader();
-  const chunks: Uint8Array[] = [];
-  for (;;) {
-    const { done, value: chunk } = await reader.read();
-    if (done) break;
-    chunks.push(chunk);
-  }
-  const totalLength = chunks.reduce((acc, c) => acc + c.length, 0);
-  const combined = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return new TextDecoder().decode(combined);
+  return (async () => {
+    const reader = (value as ReadableStream).getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value: chunk } = await reader.read();
+      if (done) break;
+      chunks.push(chunk);
+    }
+    const totalLength = chunks.reduce((acc, c) => acc + c.length, 0);
+    const combined = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return new TextDecoder().decode(combined);
+  })();
 }
