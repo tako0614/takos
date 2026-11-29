@@ -8,7 +8,7 @@
  */
 
 import { InternalError } from "@takos/worker-platform-utils/errors";
-import type { D1QueryResult, WfpContext } from "./wfp-contracts.ts";
+import type { D1QueryResult, WfpAccountClient } from "./wfp-contracts.ts";
 import { extractD1Results, sanitizeTableName } from "./worker-metadata.ts";
 
 // ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@ import { extractD1Results, sanitizeTableName } from "./worker-metadata.ts";
  * Create a SQL database for a tenant.
  */
 export async function createD1Database(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   name: string,
 ): Promise<string> {
   const response = await ctx.cfFetchWithRetry<{ uuid: string }>(
@@ -42,7 +42,7 @@ export async function createD1Database(
  * Delete a SQL database.
  */
 export async function deleteD1Database(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
 ): Promise<void> {
   await ctx.cfFetchWithRetry(
@@ -55,7 +55,7 @@ export async function deleteD1Database(
  * Run SQL on a provider SQL database.
  */
 export async function runD1SQL(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
   sql: string,
 ): Promise<unknown> {
@@ -75,7 +75,7 @@ export async function runD1SQL(
  * Callers specify the expected row shape via generic parameter T.
  */
 export async function runD1SQLTyped<T>(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
   sql: string,
 ): Promise<D1QueryResult<T>[]> {
@@ -94,7 +94,7 @@ export async function runD1SQLTyped<T>(
  * List tables in a provider SQL database.
  */
 export async function listD1Tables(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
 ): Promise<Array<{ name: string }>> {
   const result = await runD1SQLTyped<{ name: string }>(
@@ -109,7 +109,7 @@ export async function listD1Tables(
  * Get table info (columns) for a provider SQL table.
  */
 export async function getD1TableInfo(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
   tableName: string,
 ): Promise<
@@ -138,7 +138,7 @@ export async function getD1TableInfo(
  * Get row count for a provider SQL table.
  */
 export async function getD1TableCount(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
   tableName: string,
 ): Promise<number> {
@@ -155,7 +155,7 @@ export async function getD1TableCount(
  * Execute SQL query on a provider SQL database (alias for runD1SQL).
  */
 export async function executeD1Query(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
   sql: string,
 ): Promise<unknown> {
@@ -166,7 +166,7 @@ export async function executeD1Query(
  * Type-safe provider SQL query returning extracted results.
  */
 export async function queryD1<T>(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   databaseId: string,
   sql: string,
 ): Promise<T[]> {

@@ -14,7 +14,7 @@ import {
   InternalError,
   NotFoundError,
 } from "@takos/worker-platform-utils/errors";
-import type { WfpContext, WorkerBinding } from "./wfp-contracts.ts";
+import type { WorkerBinding } from "./wfp-contracts.ts";
 
 // ---------------------------------------------------------------------------
 // Deployment orchestration
@@ -24,7 +24,6 @@ import type { WfpContext, WorkerBinding } from "./wfp-contracts.ts";
  * Deploy a tenant runtime with bindings from a bundle URL or pre-built script.
  */
 export async function deployWorkerWithBindings(
-  _ctx: WfpContext,
   createWorkerFn: (options: {
     workerName: string;
     workerScript: string;

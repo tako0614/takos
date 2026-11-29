@@ -6,9 +6,16 @@
  * object endpoint, deletion, and basic usage statistics.
  */
 
-import { CF_API_BASE } from "./client.ts";
+import { CF_API_BASE, type WFPConfig } from "./client.ts";
 import { InternalError } from "@takos/worker-platform-utils/errors";
-import type { WfpContext } from "./wfp-contracts.ts";
+import type {
+  WfpAccountClient,
+  WfpAccountRetryClient,
+} from "./wfp-contracts.ts";
+
+type R2ObjectAccess = Pick<WfpAccountClient, "accountPath"> & {
+  readonly config: Pick<WFPConfig, "apiToken">;
+};
 
 // ---------------------------------------------------------------------------
 // Object-store CRUD
@@ -18,7 +25,7 @@ import type { WfpContext } from "./wfp-contracts.ts";
  * Create an object store for a tenant.
  */
 export async function createR2Bucket(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   name: string,
 ): Promise<void> {
   await ctx.cfFetchWithRetry(
@@ -35,7 +42,7 @@ export async function createR2Bucket(
  * Delete an object store.
  */
 export async function deleteR2Bucket(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   name: string,
 ): Promise<void> {
   await ctx.cfFetchWithRetry(
@@ -48,7 +55,7 @@ export async function deleteR2Bucket(
  * List objects in an object store.
  */
 export async function listR2Objects(
-  ctx: WfpContext,
+  ctx: Pick<WfpAccountClient, "accountPath" | "cfFetch">,
   bucketName: string,
   options?: {
     prefix?: string;
@@ -90,7 +97,7 @@ export async function listR2Objects(
  * object endpoint requires Content-Type on the request (not JSON-wrapped).
  */
 export async function uploadToR2(
-  ctx: WfpContext,
+  ctx: R2ObjectAccess,
   bucketName: string,
   key: string,
   body: ReadableStream<Uint8Array> | ArrayBuffer | string,
@@ -129,7 +136,7 @@ export async function uploadToR2(
  * Read an object from an object store using the object endpoint.
  */
 export async function getR2Object(
-  ctx: WfpContext,
+  ctx: R2ObjectAccess,
   bucketName: string,
   key: string,
 ): Promise<
@@ -179,7 +186,7 @@ export async function getR2Object(
  * Delete an object from an object store.
  */
 export async function deleteR2Object(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   bucketName: string,
   key: string,
 ): Promise<void> {
@@ -195,7 +202,7 @@ export async function deleteR2Object(
  * Get object-store usage stats.
  */
 export async function getR2BucketStats(
-  ctx: WfpContext,
+  ctx: Parameters<typeof listR2Objects>[0],
   bucketName: string,
 ): Promise<{
   objectCount: number;

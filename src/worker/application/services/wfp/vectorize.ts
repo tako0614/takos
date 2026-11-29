@@ -7,7 +7,7 @@
  */
 
 import { InternalError } from "@takos/worker-platform-utils/errors";
-import type { WfpContext } from "./wfp-contracts.ts";
+import type { WfpAccountRetryClient } from "./wfp-contracts.ts";
 
 // ---------------------------------------------------------------------------
 // Vector-search CRUD
@@ -17,7 +17,7 @@ import type { WfpContext } from "./wfp-contracts.ts";
  * Create a vector-search index.
  */
 export async function createVectorizeIndex(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   name: string,
   config: {
     dimensions: number;
@@ -50,7 +50,7 @@ export async function createVectorizeIndex(
  * Delete a vector-search index.
  */
 export async function deleteVectorizeIndex(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   name: string,
 ): Promise<void> {
   await ctx.cfFetchWithRetry(
