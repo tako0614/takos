@@ -32,6 +32,11 @@ export interface ToolContext {
   abortSignal?: AbortSignal;
   // Capability registry for discovery tools
   capabilityRegistry?: CapabilityRegistry;
+  /** Run-local capability for discovery to list and invoke tools. */
+  _toolExecutor?: {
+    execute(call: ToolCall): Promise<Pick<ToolResult, "output" | "error">>;
+    getAvailableTools?(): ToolDefinition[];
+  };
 }
 
 export interface ToolDefinition {

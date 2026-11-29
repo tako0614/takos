@@ -5,13 +5,6 @@ import type {
 } from "../tool-definitions.ts";
 import { defineTools } from "./define-tools.ts";
 
-export interface ToolExecutorLike {
-  execute(
-    call: { id: string; name: string; arguments: Record<string, unknown> },
-  ): Promise<{ output: string; error?: string }>;
-  getAvailableTools?(): ToolDefinition[];
-}
-
 export const TOOLBOX: ToolDefinition = {
   name: "toolbox",
   description:
@@ -55,11 +48,6 @@ export const TOOLBOX: ToolDefinition = {
 const NO_REGISTRY = JSON.stringify({
   error: "No additional tools or manuals are available in this run.",
 });
-
-function executorFrom(context: ToolContext): ToolExecutorLike | undefined {
-  return (context as ToolContext & { _toolExecutor?: ToolExecutorLike })
-    ._toolExecutor;
-}
 
 function displayKind(descriptor: { kind: string }): string {
   return descriptor.kind === "skill" ? "manual" : descriptor.kind;
@@ -145,7 +133,7 @@ function describe(
   if (names.length === 0) {
     throw new Error("toolbox describe: tool_name or tool_names is required");
   }
-  const executor = executorFrom(context);
+  const executor = context._toolExecutor;
   if (!executor?.getAvailableTools) {
     throw new Error("toolbox describe: tool catalog is unavailable");
   }
@@ -199,7 +187,7 @@ async function call(
   if (!name) throw new Error("toolbox call: tool_name is required");
   if (name === TOOLBOX.name) throw new Error("toolbox cannot call itself");
 
-  const executor = executorFrom(context);
+  const executor = context._toolExecutor;
   const available = executor?.getAvailableTools?.().some((tool) =>
     tool.name === name
   );

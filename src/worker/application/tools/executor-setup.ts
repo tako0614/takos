@@ -83,14 +83,11 @@ export async function createToolExecutor(
   executor.setSideEffectTools(
     collectSideEffectToolNames(resolver.getAvailableTools()),
   );
-  const internalContext = context as ToolContext & {
-    _toolExecutor?: Pick<ToolExecutor, "execute">;
-  };
-  internalContext.capabilityRegistry = buildPerRunCapabilityRegistry(
+  context.capabilityRegistry = buildPerRunCapabilityRegistry(
     executor,
     await loadManualCapabilityDescriptors(db, spaceId),
   );
-  internalContext._toolExecutor = executor;
+  context._toolExecutor = executor;
 
   return executor;
 }
