@@ -209,6 +209,60 @@ test("exact space CRUD calls keep the existing POST, PATCH, and DELETE requests"
   }
 });
 
+test("exact storage management calls preserve paths, methods, and JSON bodies", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: Array<{ path: string; method: string; body: string | null }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      requests.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : null,
+      });
+      return Promise.resolve(new Response(JSON.stringify({ success: true }), {
+        status: requests.length === 2 ? 201 : 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    }) as typeof fetch;
+
+    const storage = exactRpc.spaces[":spaceId"].storage;
+    await storage.$get({ param: { spaceId: "space-a" }, query: { path: "/docs" } });
+    const folder = await storage.folders.$post({
+      param: { spaceId: "space-a" },
+      json: { name: "notes", parent_path: "/docs" },
+    });
+    assertEquals(folder.status, 201);
+    await storage[":fileId"].$delete({ param: { spaceId: "space-a", fileId: "file-a" } });
+    await storage[":fileId"].$patch({
+      param: { spaceId: "space-a", fileId: "file-a" },
+      json: { name: "renamed" },
+    });
+    await storage["bulk-delete"].$post({
+      param: { spaceId: "space-a" },
+      json: { file_ids: ["file-a"] },
+    });
+    await storage["bulk-move"].$post({
+      param: { spaceId: "space-a" },
+      json: { file_ids: ["file-a"], parent_path: "/archive" },
+    });
+    await storage["bulk-rename"].$post({
+      param: { spaceId: "space-a" },
+      json: { renames: [{ file_id: "file-a", name: "again" }] },
+    });
+    assertEquals(requests, [
+      { path: "/api/spaces/space-a/storage?path=%2Fdocs", method: "GET", body: null },
+      { path: "/api/spaces/space-a/storage/folders", method: "POST", body: '{"name":"notes","parent_path":"/docs"}' },
+      { path: "/api/spaces/space-a/storage/file-a", method: "DELETE", body: null },
+      { path: "/api/spaces/space-a/storage/file-a", method: "PATCH", body: '{"name":"renamed"}' },
+      { path: "/api/spaces/space-a/storage/bulk-delete", method: "POST", body: '{"file_ids":["file-a"]}' },
+      { path: "/api/spaces/space-a/storage/bulk-move", method: "POST", body: '{"file_ids":["file-a"],"parent_path":"/archive"}' },
+      { path: "/api/spaces/space-a/storage/bulk-rename", method: "POST", body: '{"renames":[{"file_id":"file-a","name":"again"}]}' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("exact space model calls keep the existing GET and PATCH requests", async () => {
   const originalFetch = globalThis.fetch;
   const requests: Array<{ path: string; method: string; body: string | null }> = [];

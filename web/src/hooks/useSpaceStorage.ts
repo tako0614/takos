@@ -1,7 +1,7 @@
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 import type { StorageFile } from "../types/index.ts";
 import type { RpcResponse } from "../lib/rpc.ts";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
 import { getErrorMessage } from "../lib/errors.ts";
 import { useI18n } from "../store/i18n.ts";
 import { createLatestRequest } from "../lib/createLatestRequest.ts";
@@ -80,16 +80,14 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage.$get({
+      const res = await exactRpc.spaces[":spaceId"].storage.$get({
         param: { spaceId: currentSpaceId },
         query: { path },
       });
 
       if (!claim.won()) return;
 
-      const data = await rpcJson<
-        { files: StorageFile[]; path: string; truncated?: boolean }
-      >(res, { isCurrent: claim.won });
+      const data = await rpcJson(res, { isCurrent: claim.won });
       // JSON decoding can outlive a folder, Workspace or component switch.
       if (!claim.won()) return;
       uploadTarget.path = data.path || path;
@@ -120,13 +118,13 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage.folders.$post({
+      const res = await exactRpc.spaces[":spaceId"].storage.folders.$post({
         param: { spaceId: currentSpaceId },
         json: { name, parent_path: parentPath },
       });
 
       if (!isCurrentView()) return null;
-      const data = await rpcJson<{ folder: StorageFile }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       if (!isCurrentView()) return null;
       // A successful create remains visible even if its dialog was canceled.
       await loadFiles(parentPath);
@@ -207,7 +205,7 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage[":fileId"].$delete({
+      const res = await exactRpc.spaces[":spaceId"].storage[":fileId"].$delete({
         param: { spaceId: currentSpaceId, fileId },
       });
 
@@ -230,13 +228,13 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage["bulk-delete"].$post({
+      const res = await exactRpc.spaces[":spaceId"].storage["bulk-delete"].$post({
         param: { spaceId: currentSpaceId },
         json: { file_ids: fileIds },
       });
 
       if (!isCurrent()) return null;
-      const data = await rpcJson<{ success: boolean; failed_ids: string[] }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       if (!isCurrent()) return null;
       // HTTP 200 can acknowledge only part of the confirmed selection.
       if (data.success !== true || !Array.isArray(data.failed_ids) ||
@@ -267,13 +265,13 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage[":fileId"].$patch({
+      const res = await exactRpc.spaces[":spaceId"].storage[":fileId"].$patch({
         param: { spaceId: currentSpaceId, fileId },
         json: { name },
       });
 
       if (!isCurrentView()) return null;
-      const data = await rpcJson<{ file: StorageFile }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       if (!isCurrentView()) return null;
       // Closing a dialog cannot undo an acknowledged mutation. Reconcile the
       // original view while keeping dialog feedback and authentication scoped.
@@ -294,12 +292,12 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage[":fileId"].$patch({
+      const res = await exactRpc.spaces[":spaceId"].storage[":fileId"].$patch({
         param: { spaceId: currentSpaceId, fileId },
         json: { parent_path: parentPath },
       });
 
-      const data = await rpcJson<{ file: StorageFile }>(res);
+      const data = await rpcJson(res);
       await loadFiles(currentPath());
       return data.file;
     } catch (err) {
@@ -321,13 +319,13 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage["bulk-move"].$post({
+      const res = await exactRpc.spaces[":spaceId"].storage["bulk-move"].$post({
         param: { spaceId: currentSpaceId },
         json: { file_ids: fileIds, parent_path: parentPath },
       });
 
       if (!isCurrentView()) return null;
-      const data = await rpcJson<{ moved: StorageFile[]; errors: { file_id: string; error: string }[] }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       if (!isCurrentView()) return null;
       const moved = data.moved.filter(file => fileIds.includes(file.id) && !data.errors.some(error => error.file_id === file.id));
       const failedIds = fileIds.filter(id => !moved.some(file => file.id === id));
@@ -354,13 +352,13 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage["bulk-rename"].$post({
+      const res = await exactRpc.spaces[":spaceId"].storage["bulk-rename"].$post({
         param: { spaceId: currentSpaceId },
         json: { renames },
       });
 
       if (!isCurrentView()) return null;
-      const data = await rpcJson<{ renamed: StorageFile[]; errors: { file_id: string; error: string }[] }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       if (!isCurrentView()) return null;
       const renamed = data.renamed.filter(file => renames.some(item => item.file_id === file.id) && !data.errors.some(error => error.file_id === file.id));
       const failedIds = renames.filter(item => !renamed.some(file => file.id === item.file_id)).map(item => item.file_id);
