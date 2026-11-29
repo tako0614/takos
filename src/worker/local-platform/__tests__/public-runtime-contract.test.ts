@@ -17,6 +17,9 @@ import webDefault, {
   webApp,
   webWorker,
 } from "../../web.ts";
+import workerDefault, {
+  createWorkerRuntime as createWorkersWorkerRuntime,
+} from "../../runtime/worker/index.ts";
 
 const controlRoot = import.meta.dirname!;
 const takosRoot = path.resolve(controlRoot, "../../../..");
@@ -81,6 +84,33 @@ test("local Web uses the shared factory while the Workers facade keeps its singl
   assertEquals(webDefault, webWorker);
   assertEquals(getWebApp(), webApp);
   assertEquals(createWebApp(), webApp);
+});
+
+test("local background Worker uses the neutral factory while Workers keep the default facade", async () => {
+  const local = await read("local-platform/worker.ts", sourcePackageRoot);
+  const core = await read("runtime/worker/runtime-factory.ts", sourcePackageRoot);
+  const facade = await read("runtime/worker/index.ts", sourcePackageRoot);
+  const worker = await read("index.ts", sourcePackageRoot);
+  const cloudflare = await read("cloudflare-entrypoint.ts", sourcePackageRoot);
+
+  assertStringIncludes(
+    local,
+    'from "../runtime/worker/runtime-factory.ts"',
+  );
+  assert(!local.includes('from "../runtime/worker/index.ts"'));
+  assert(!core.includes("platform/adapters/workers.ts"));
+  assertStringIncludes(
+    facade,
+    'import { buildWorkersWorkerPlatform } from "../../platform/adapters/workers.ts"',
+  );
+  assertStringIncludes(worker, 'from "./runtime/worker/index.ts"');
+  assertStringIncludes(cloudflare, 'from "./runtime/worker/index.ts"');
+
+  for (const handler of [workerDefault, createWorkersWorkerRuntime()]) {
+    assertEquals(typeof handler.fetch, "function");
+    assertEquals(typeof handler.queue, "function");
+    assertEquals(typeof handler.scheduled, "function");
+  }
 });
 
 test("local public runtime contract - keeps bootstrap and local runtime exports free of loader registration and shim imports", async () => {

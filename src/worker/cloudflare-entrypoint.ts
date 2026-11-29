@@ -1,7 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { createTakosWorker } from "./index.ts";
-import { createWorkerRuntime } from "./runtime/worker/runtime-factory.ts";
+import { createWorkerRuntime } from "./runtime/worker/index.ts";
 import type { WorkerEnv } from "./runtime/worker/env.ts";
 
 export * from "./index.ts";
