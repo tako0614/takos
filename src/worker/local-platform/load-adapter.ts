@@ -2,7 +2,7 @@ import { deleteEnv, envObject, getEnv, setEnv } from "@takos/worker-platform-uti
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Env } from "../shared/types/index.ts";
-import type { DispatchEnv } from "../dispatch.ts";
+import type { DispatchEnv } from "../dispatch-core.ts";
 
 export interface LocalControlAdapterModule {
   createNodeWebEnv?: () => Promise<Env> | Env;

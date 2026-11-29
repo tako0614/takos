@@ -1,6 +1,6 @@
 import type { Env } from "../../shared/types/index.ts";
 import type { WorkerEnv } from "../../runtime/worker/env.ts";
-import type { DispatchEnv } from "../../dispatch.ts";
+import type { DispatchEnv } from "../../dispatch-core.ts";
 import { buildPlatformFromEnv, getString } from "./shared.ts";
 import type { PlatformEnvIndex } from "./shared.ts";
 import type {
