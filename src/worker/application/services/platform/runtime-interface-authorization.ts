@@ -4,7 +4,7 @@ import {
 } from "@takos/worker-platform-utils/errors";
 
 import type { Env } from "../../../shared/types/env.ts";
-import { accountsDelegatedAuthorization } from "../../../server/routes/auth/accounts-delegation.ts";
+import { accountsDelegatedAuthorization } from "../identity/accounts-delegation.ts";
 import type { RuntimeInterfaceRequestConfig } from "./runtime-interface-client.ts";
 
 export type RuntimeInterfaceAuthorization = RuntimeInterfaceRequestConfig & {

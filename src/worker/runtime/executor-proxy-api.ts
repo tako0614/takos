@@ -26,7 +26,7 @@ import {
   handleRunStatus,
 } from "./container-hosts/executor-run-state.ts";
 
-import { accountsDelegatedAuthorization } from "../server/routes/auth/accounts-delegation.ts";
+import { accountsDelegatedAuthorization } from "../application/services/identity/accounts-delegation.ts";
 import { userHasCurrentAppMembership } from "../application/services/platform/operator-ai-authorization.ts";
 import {
   fetchAuthorizedRuntimeInterfaces,

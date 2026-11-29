@@ -60,7 +60,7 @@ import {
   getRunBootstrap,
 } from "./executor-run-state.ts";
 import { dispatchRunNotificationOutbox } from "../../application/services/notifications/run-outbox.ts";
-import { accountsDelegatedAuthorization } from "../../server/routes/auth/accounts-delegation.ts";
+import { accountsDelegatedAuthorization } from "../../application/services/identity/accounts-delegation.ts";
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;

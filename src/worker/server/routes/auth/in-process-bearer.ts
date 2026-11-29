@@ -12,7 +12,7 @@ import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import { accounts, authIdentities, getDb } from "../../../infra/db/index.ts";
 import { textDate } from "../../../shared/utils/db-guards.ts";
 import { extractBearerToken } from "../../middleware/bearer-token-classification.ts";
-import { takosumiAppClaims } from "./takosumi-app-claims.ts";
+import { takosumiAppClaims } from "../../../application/services/identity/takosumi-app-claims.ts";
 import { provisionOidcUser } from "./provisioning.ts";
 
 const ACCOUNTS_USERINFO_TIMEOUT_MS = 10_000;
