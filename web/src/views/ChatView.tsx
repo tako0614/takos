@@ -8,7 +8,7 @@ import type {
   Run,
   Thread,
 } from "../types/index.ts";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 import { useToast } from "../store/toast.ts";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { Icons } from "../lib/Icons.tsx";
@@ -264,9 +264,9 @@ export function ChatView(props: ChatViewProps) {
   const handleModelChange = async (model: string) => {
     setSelectedModel(model);
     try {
-      const res = await rpc.spaces[":spaceId"].model.$patch({
+      const res = await exactRpc.spaces[":spaceId"].model.$patch({
         param: { spaceId: spaceId() },
-        json: { model } as Record<string, string>,
+        json: { model },
       });
       await rpcJson(res);
     } catch (err) {

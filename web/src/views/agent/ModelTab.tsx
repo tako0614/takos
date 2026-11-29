@@ -1,13 +1,12 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
-import { rpc, rpcJson } from "../../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 import { Icons } from "../../lib/Icons.tsx";
 import {
   FALLBACK_MODELS,
   type ModelSelectOption,
 } from "../../lib/modelCatalog.ts";
-import type { ModelOption } from "./work/task-work-types.ts";
 
 export function ModelTab(props: { spaceId: string }) {
   const { t } = useI18n();
@@ -31,25 +30,14 @@ export function ModelTab(props: { spaceId: string }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await rpc.spaces[":spaceId"].model.$get({
+      const res = await exactRpc.spaces[":spaceId"].model.$get({
         param: { spaceId },
       });
-      const data = await rpcJson<{
-        ai_model?: string;
-        model?: string;
-        token_limit?: number;
-        model_backend?: string;
-        available_models?: {
-          openai: ModelOption[];
-          anthropic: ModelOption[];
-          google: ModelOption[];
-        };
-      }>(res);
+      const data = await rpcJson(res);
       if (seq !== modelSettingsSeq || spaceId !== props.spaceId) return;
       const backend = data.model_backend || "openai";
-      const raw = data.available_models?.[
-        backend as keyof NonNullable<typeof data.available_models>
-      ] ?? data.available_models?.openai ?? [];
+      const raw = data.available_models?.[backend] ??
+        data.available_models?.openai ?? [];
       const models = raw.map((entry) => {
         if (typeof entry === "string") return { id: entry, label: entry };
         return {
@@ -92,11 +80,11 @@ export function ModelTab(props: { spaceId: string }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await rpc.spaces[":spaceId"].model.$patch({
+      const res = await exactRpc.spaces[":spaceId"].model.$patch({
         param: { spaceId: props.spaceId },
-        json: { model: selectedModel() } as Record<string, string>,
+        json: { model: selectedModel() },
       });
-      const data = await rpcJson<{ token_limit?: number }>(res);
+      const data = await rpcJson(res);
       if (typeof data.token_limit === "number") {
         setContextWindow(data.token_limit);
       }

@@ -7,7 +7,7 @@ import { ChatSearchModal } from "./ChatSearchModal.tsx";
 import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
 import { useMobileHeader } from "../../store/mobile-header.ts";
-import { rpc, rpcJson } from "../../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../../lib/rpc.ts";
 import { useChatModelSelection } from "../../hooks/useChatModelSelection.ts";
 import {
   findSpaceByIdentifier,
@@ -104,9 +104,9 @@ export function ChatPage(props: ChatPageProps) {
           const spaceId = selectedSpaceId();
           if (spaceId) {
             try {
-              const res = await rpc.spaces[":spaceId"].model.$patch({
+              const res = await exactRpc.spaces[":spaceId"].model.$patch({
                 param: { spaceId },
-                json: { model } as Record<string, string>,
+                json: { model },
               });
               await rpcJson(res);
             } catch {
@@ -270,10 +270,10 @@ export function ChatPage(props: ChatPageProps) {
                       const spaceId = selectedSpaceId();
                       if (spaceId) {
                         try {
-                          const res = await rpc.spaces[":spaceId"].model.$patch(
+                          const res = await exactRpc.spaces[":spaceId"].model.$patch(
                             {
                               param: { spaceId },
-                              json: { model } as Record<string, string>,
+                              json: { model },
                             },
                           );
                           await rpcJson(res);

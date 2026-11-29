@@ -3,7 +3,7 @@ import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
 import { useRouter } from "../../hooks/useRouter.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
-import { rpc, rpcJson, rpcPath } from "../../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson, rpcPath } from "../../lib/rpc.ts";
 import { getErrorMessage } from "../../lib/errors.ts";
 import { Icons } from "../../lib/Icons.tsx";
 import { DEFAULT_MODEL_ID, FALLBACK_MODELS } from "../../lib/modelCatalog.ts";
@@ -93,16 +93,14 @@ export function WorkTab(props: { spaceId: string }) {
   const fetchModelSettings = async (spaceId = props.spaceId) => {
     const seq = ++modelSettingsSeq;
     try {
-      const res = await rpc.spaces[":spaceId"].model.$get({
+      const res = await exactRpc.spaces[":spaceId"].model.$get({
         param: { spaceId },
       });
-      const data = await rpcJson<ModelSettings>(res);
+      const data = await rpcJson(res);
       if (seq !== modelSettingsSeq || spaceId !== props.spaceId) return;
       const resolvedModel = data.ai_model || data.model || DEFAULT_MODEL_ID;
       const resolvedModelBackend = data.model_backend || "openai";
-      const modelBackendKey =
-        resolvedModelBackend as keyof typeof data.available_models;
-      const raw = data.available_models?.[modelBackendKey] ??
+      const raw = data.available_models?.[resolvedModelBackend] ??
         data.available_models?.openai;
       const modelIds = (raw || [])
         .map((entry) => (typeof entry === "string" ? entry : entry.id))
