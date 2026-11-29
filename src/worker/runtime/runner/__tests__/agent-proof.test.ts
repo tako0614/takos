@@ -93,6 +93,7 @@ type IndexJobState = {
 type AgentProofState = {
   run: RunState;
   requesterOwnsWorkspace?: boolean;
+  failClaimFence?: boolean;
   messages: MessageState[];
   runEvents: RunEventState[];
   memoryClaims: MemoryClaimState[];
@@ -434,6 +435,75 @@ test("run queue retries transient executor dispatch exceptions", async () => {
   assertEquals(
     state.run.error,
     "Dispatch exception: Error: Network connection lost",
+  );
+});
+
+test("run queue resets the claimed run and retries a non-capacity executor failure", async () => {
+  const state = createQueuedAgentProofState(
+    "run_dispatch_server_error",
+    "retry executor failure",
+  );
+  const env = createAgentProofEnv(state, []);
+  env.EXECUTOR_HOST.fetch = async () =>
+    new Response("temporarily unavailable", { status: 502 });
+  const message = {
+    id: "delivery_dispatch_server_error",
+    timestamp: new Date(),
+    ...createQueueMessage({
+      version: RUN_QUEUE_MESSAGE_VERSION,
+      runId: state.run.id,
+      timestamp: Date.now(),
+      retryCount: 0,
+    }),
+  };
+
+  await handleQueue({ queue: "takos-runs", messages: [message] }, env as never);
+
+  assertEquals(message.acks, 0);
+  assertEquals(message.retries, 1);
+  assertEquals(message.retryDelays, [5]);
+  assertEquals(state.run.status, "queued");
+  assertEquals(state.run.serviceId, null);
+  assertEquals(state.run.serviceHeartbeat, null);
+  assertEquals(state.run.completedAt, null);
+  assertEquals(state.run.completionKey, null);
+  assertEquals(state.run.error, "Dispatch rejected: 502 temporarily unavailable");
+  assertEquals(state.runQueueMessages, []);
+});
+
+test("run queue resets the claimed run when pre-dispatch work fails", async () => {
+  const state = createQueuedAgentProofState(
+    "run_pre_dispatch_failure",
+    "retry after claim fence failure",
+  );
+  state.failClaimFence = true;
+  const dispatches: Array<Record<string, unknown>> = [];
+  const env = createAgentProofEnv(state, dispatches);
+  const message = {
+    id: "delivery_pre_dispatch_failure",
+    timestamp: new Date(),
+    ...createQueueMessage({
+      version: RUN_QUEUE_MESSAGE_VERSION,
+      runId: state.run.id,
+      timestamp: Date.now(),
+      retryCount: 0,
+    }),
+  };
+
+  await handleQueue({ queue: "takos-runs", messages: [message] }, env as never);
+
+  assertEquals(dispatches, []);
+  assertEquals(message.acks, 0);
+  assertEquals(message.retries, 1);
+  assertEquals(message.retryDelays, [5]);
+  assertEquals(state.run.status, "queued");
+  assertEquals(state.run.serviceId, null);
+  assertEquals(state.run.serviceHeartbeat, null);
+  assertEquals(state.run.completedAt, null);
+  assertEquals(state.run.completionKey, null);
+  assertEquals(
+    state.run.error,
+    "Run queue handler failed before container dispatch completed",
   );
 });
 
@@ -944,6 +1014,9 @@ function updateRows(
   table: string,
   values: Record<string, unknown>,
 ) {
+  if (table === "tool_operations" && state.failClaimFence) {
+    throw new Error("Claim fence failed");
+  }
   if (table === "index_jobs") {
     const nextStatus =
       typeof values.status === "string" ? values.status : undefined;
