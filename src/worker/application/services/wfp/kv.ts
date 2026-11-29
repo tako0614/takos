@@ -6,7 +6,7 @@
  */
 
 import { InternalError } from "@takos/worker-platform-utils/errors";
-import type { WfpContext } from "./wfp-contracts.ts";
+import type { WfpAccountRetryClient } from "./wfp-contracts.ts";
 
 export type KVNamespaceRecord = {
   id: string;
@@ -21,7 +21,7 @@ export type KVNamespaceRecord = {
  * Create a kv store.
  */
 export async function createKVNamespace(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   title: string,
 ): Promise<string> {
   let response: { result?: { id?: string } };
@@ -58,7 +58,7 @@ function isKVNamespaceAlreadyExistsError(error: unknown): boolean {
 }
 
 async function findKVNamespaceByTitle(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   title: string,
 ): Promise<KVNamespaceRecord | null> {
   let cursor: string | undefined;
@@ -75,7 +75,7 @@ async function findKVNamespaceByTitle(
 }
 
 export async function listKVNamespaces(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   options?: { cursor?: string; limit?: number },
 ): Promise<{ result: KVNamespaceRecord[]; cursor?: string }> {
   const params = new URLSearchParams();
@@ -96,7 +96,7 @@ export async function listKVNamespaces(
  * Delete a kv store.
  */
 export async function deleteKVNamespace(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   namespaceId: string,
 ): Promise<void> {
   await ctx.cfFetchWithRetry(
@@ -109,7 +109,7 @@ export async function deleteKVNamespace(
  * List keys in a kv store.
  */
 export async function listKVEntries(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   namespaceId: string,
   options?: { prefix?: string; cursor?: string; limit?: number },
 ): Promise<
@@ -139,7 +139,7 @@ export async function listKVEntries(
  * Get a value from a kv store.
  */
 export async function getKVValue(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   namespaceId: string,
   key: string,
 ): Promise<{ value: string; contentType: string }> {
@@ -159,7 +159,7 @@ export async function getKVValue(
  * Put a value into a kv store.
  */
 export async function putKVValue(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   namespaceId: string,
   key: string,
   value: string,
@@ -178,7 +178,7 @@ export async function putKVValue(
  * Delete a value from a kv store.
  */
 export async function deleteKVValue(
-  ctx: WfpContext,
+  ctx: WfpAccountRetryClient,
   namespaceId: string,
   key: string,
 ): Promise<void> {

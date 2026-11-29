@@ -104,13 +104,8 @@ export interface WorkerActorMigrationsMetadata {
 // Internal helper context passed to submodules
 // ---------------------------------------------------------------------------
 
-/**
- * Subset of WFPService internals exposed to mixin modules so they can call the
- * Cloudflare API without depending on the full class.
- */
-export interface WfpContext {
-  readonly config: WFPConfig;
-  scriptPath(workerName: string): string;
+/** Cloudflare account requests shared by resource operations. */
+export interface WfpAccountClient {
   accountPath(suffix: string): string;
   cfFetch<T>(
     path: string,
@@ -125,6 +120,17 @@ export interface WfpContext {
     timeoutMs?: number,
     signal?: AbortSignal,
   ): Promise<CFAPIResponse<T>>;
+}
+
+export type WfpAccountRetryClient = Pick<
+  WfpAccountClient,
+  "accountPath" | "cfFetchWithRetry"
+>;
+
+/** Account requests and the extra configuration used by Worker operations. */
+export interface WfpContext extends WfpAccountClient {
+  readonly config: WFPConfig;
+  scriptPath(workerName: string): string;
   formatBinding(binding: WorkerBinding): Record<string, unknown>;
   formatBindingForUpdate(
     binding: WorkerBinding | CloudflareBindingRecord | Record<string, unknown>,

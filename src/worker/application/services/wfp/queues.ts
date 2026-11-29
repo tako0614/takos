@@ -7,7 +7,7 @@
  */
 
 import { InternalError } from "@takos/worker-platform-utils/errors";
-import type { WfpContext } from "./wfp-contracts.ts";
+import type { WfpAccountClient } from "./wfp-contracts.ts";
 
 export type QueueConsumerSettings = {
   batch_size?: number;
@@ -45,7 +45,7 @@ export type QueueOpSignalOptions = {
 // ---------------------------------------------------------------------------
 
 export async function createQueue(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueName: string,
   options?: {
     deliveryDelaySeconds?: number;
@@ -86,7 +86,7 @@ export async function createQueue(
 }
 
 export async function listQueues(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   options?: QueueOpSignalOptions,
 ): Promise<Array<{ id: string; name: string }>> {
   const response = await ctx.cfFetch<
@@ -110,7 +110,7 @@ export async function listQueues(
 }
 
 export async function deleteQueue(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueId: string,
 ): Promise<void> {
   await ctx.cfFetchWithRetry(
@@ -120,7 +120,7 @@ export async function deleteQueue(
 }
 
 export async function deleteQueueByName(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueName: string,
 ): Promise<void> {
   const queue = (await listQueues(ctx)).find((candidate) =>
@@ -167,7 +167,7 @@ function queueConsumerPayload(
 }
 
 export async function listQueueConsumers(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueId: string,
   options?: QueueOpSignalOptions,
 ): Promise<QueueConsumer[]> {
@@ -192,7 +192,7 @@ export async function listQueueConsumers(
 }
 
 export async function createQueueConsumer(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueId: string,
   input: QueueConsumerInput,
   options?: QueueOpSignalOptions,
@@ -225,7 +225,7 @@ export async function createQueueConsumer(
 }
 
 export async function updateQueueConsumer(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueId: string,
   consumerId: string,
   input: QueueConsumerInput,
@@ -259,7 +259,7 @@ export async function updateQueueConsumer(
 }
 
 export async function deleteQueueConsumer(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueId: string,
   consumerId: string,
   options?: QueueOpSignalOptions,
@@ -274,7 +274,7 @@ export async function deleteQueueConsumer(
 }
 
 export async function deleteQueueConsumerByQueueName(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueName: string,
   options?: { scriptName?: string; signal?: AbortSignal },
 ): Promise<number> {
@@ -299,7 +299,7 @@ export async function deleteQueueConsumerByQueueName(
 }
 
 export async function upsertQueueConsumerByQueueName(
-  ctx: WfpContext,
+  ctx: WfpAccountClient,
   queueName: string,
   input: QueueConsumerInput,
   options?: QueueOpSignalOptions,

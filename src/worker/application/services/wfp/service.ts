@@ -354,14 +354,11 @@ export class WFPService {
   readonly queues;
   readonly vectorize;
 
-  private readonly ctx: WfpContext;
-
   constructor(env: WfpEnv | WFPConfig) {
     const config: WFPConfig = "accountId" in env ? env : createWfpConfig(env);
     const client = new WfpClient(config);
-    this.ctx = buildWfpContext(config, client);
-
-    const bound = bindSubmodules(this.ctx, config, client);
+    const context = buildWfpContext(config, client);
+    const bound = bindSubmodules(context, config, client);
     this.workers = bound.workers;
     this.d1 = bound.d1;
     this.r2 = bound.r2;
@@ -376,10 +373,9 @@ export class WFPService {
 
   async deployWorkerWithBindings(
     workerName: string,
-    options: Parameters<typeof orchestratorOps.deployWorkerWithBindings>[3],
+    options: Parameters<typeof orchestratorOps.deployWorkerWithBindings>[2],
   ): Promise<void> {
     return orchestratorOps.deployWorkerWithBindings(
-      this.ctx,
       (opts) => this.workers.createWorker(opts),
       workerName,
       options,
