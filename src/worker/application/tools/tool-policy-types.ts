@@ -37,6 +37,13 @@ export type SpaceOperationId =
   | (typeof SKILL_OPS)[number]
   | (typeof MCP_SERVER_OPS)[number];
 
+export interface ToolPolicyMetadata {
+  tool_class: ToolClass;
+  operation_id?: SpaceOperationId;
+  composed_operations?: SpaceOperationId[];
+  sensitive_read_policy?: SensitiveReadPolicy;
+}
+
 export interface SpaceOperationPolicy {
   id: SpaceOperationId;
   user_surface: string;

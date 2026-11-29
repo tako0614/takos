@@ -1,17 +1,23 @@
 import type { LegacyToolPolicyTier } from "./legacy-tool-policy-tier.ts";
 import type { ToolDefinition } from "./tool-definitions.ts";
+import { SPACE_OPERATION_POLICIES } from "./tool-policy-space-operations.ts";
 import type {
   SpaceOperationId,
   SpaceOperationPolicy,
   ToolClass,
+  ToolPolicyMetadata,
 } from "./tool-policy-types.ts";
-import {
-  AGENT_DISABLED_TOOL_SET,
-  SPACE_OPERATION_POLICIES,
-  type ToolPolicyMetadata,
-} from "./tool-policy.ts";
 
 const DEFAULT_TOOL_CLASS: ToolClass = "agent_native";
+
+// Every tool in the static Takos catalog is agent-safe after legacy tool-tier
+// metadata and capability policy are applied. Workspace authority is checked
+// before the catalog is constructed.
+export const AGENT_DISABLED_CUSTOM_TOOLS = [] as const;
+
+export const AGENT_DISABLED_TOOL_SET = new Set<string>(
+  AGENT_DISABLED_CUSTOM_TOOLS,
+);
 
 export function getSpaceOperationPolicy(
   operationId: SpaceOperationId,
