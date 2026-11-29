@@ -12,7 +12,17 @@ import {
 import { and, eq, inArray, lt, lte } from "drizzle-orm";
 import { logWarn } from "../../../shared/utils/logger.ts";
 import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
-import type { SnapshotManager } from "./snapshot.ts";
+
+interface SnapshotFailure {
+  failSnapshot(snapshotId: string): Promise<void>;
+}
+
+interface SnapshotCleanup extends SnapshotFailure {
+  deleteBlobs(hashes: string[]): Promise<void>;
+  getTree(snapshotId: string): Promise<SnapshotTree>;
+  decreaseBlobRefcount(hashes: string[]): Promise<void>;
+  deleteTree(treeKey: string): Promise<void>;
+}
 
 /** Extract non-empty blob hashes from a snapshot tree. */
 function extractTreeHashes(tree: SnapshotTree): string[] {
@@ -33,7 +43,7 @@ function parseParentIds(raw: string | null): string[] {
  * Clean up old pending/failed snapshots (call periodically or on startup).
  */
 export async function cleanupPendingSnapshots(
-  manager: SnapshotManager,
+  manager: SnapshotFailure,
   env: Env,
   spaceId: string,
   maxAgeMinutes: number = 30,
@@ -132,7 +142,7 @@ export async function getReachableSnapshots(
  * Run garbage collection on orphaned blobs and session data.
  */
 export async function runGC(
-  manager: SnapshotManager,
+  manager: SnapshotCleanup,
   env: Env,
   spaceId: string,
 ): Promise<
