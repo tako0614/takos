@@ -82,6 +82,31 @@ function retryRunQueueMessage(message: MessageQueueMessage<unknown>): void {
   });
 }
 
+async function resetClaimedRunForRetry(
+  db: ReturnType<typeof getDb>,
+  runId: string,
+  serviceId: string,
+  error: string | null,
+) {
+  return await db
+    .update(runs)
+    .set({
+      status: "queued",
+      serviceId: null,
+      serviceHeartbeat: null,
+      error,
+      completedAt: null,
+      completionKey: null,
+    })
+    .where(
+      and(
+        eq(runs.id, runId),
+        eq(runs.status, "running"),
+        eq(runs.serviceId, serviceId),
+      ),
+    );
+}
+
 function isExecutorCapacityResponse(status: number, body: string): boolean {
   return (
     status === 503 &&
@@ -472,23 +497,7 @@ export async function handleQueue(
           dispatchErr,
           { module: "run_queue" },
         );
-        await db
-          .update(runs)
-          .set({
-            status: "queued",
-            serviceId: null,
-            serviceHeartbeat: null,
-            error: dispatchError,
-            completedAt: null,
-            completionKey: null,
-          })
-          .where(
-            and(
-              eq(runs.id, runId),
-              eq(runs.status, "running"),
-              eq(runs.serviceId, serviceId),
-            ),
-          );
+        await resetClaimedRunForRetry(db, runId, serviceId, dispatchError);
         retryRunQueueMessage(message);
         continue;
       }
@@ -571,26 +580,15 @@ export async function handleQueue(
           message.ack();
         } else {
           // Transient server error — reset run back to queued and retry
-          await db
-            .update(runs)
-            .set({
-              status: "queued",
-              serviceId: null,
-              serviceHeartbeat: null,
-              // Pool saturation is healthy backpressure, not a run error.
-              error: capacityBackpressure
-                ? null
-                : `Dispatch rejected: ${res.status} ${text.slice(0, 500)}`,
-              completedAt: null,
-              completionKey: null,
-            })
-            .where(
-              and(
-                eq(runs.id, runId),
-                eq(runs.status, "running"),
-                eq(runs.serviceId, serviceId),
-              ),
-            );
+          // Pool saturation is healthy backpressure, not a run error.
+          await resetClaimedRunForRetry(
+            db,
+            runId,
+            serviceId,
+            capacityBackpressure
+              ? null
+              : `Dispatch rejected: ${res.status} ${text.slice(0, 500)}`,
+          );
           if (capacityBackpressure) {
             await requeueRunForExecutorCapacity(env, message, body);
           } else {
@@ -645,23 +643,12 @@ export async function handleQueue(
       logError(`Run ${runId} failed`, error, { module: "run_queue" });
 
       const dbForReset = getDb(env.DB);
-      const resetResult = await dbForReset
-        .update(runs)
-        .set({
-          status: "queued",
-          serviceId: null,
-          serviceHeartbeat: null,
-          error: "Run queue handler failed before container dispatch completed",
-          completedAt: null,
-          completionKey: null,
-        })
-        .where(
-          and(
-            eq(runs.id, runId),
-            eq(runs.status, "running"),
-            eq(runs.serviceId, serviceId),
-          ),
-        );
+      const resetResult = await resetClaimedRunForRetry(
+        dbForReset,
+        runId,
+        serviceId,
+        "Run queue handler failed before container dispatch completed",
+      );
 
       if (affectedRowCount(resetResult) === 0) {
         logWarn(
