@@ -6,7 +6,7 @@
  */
 
 import type { ToolResult } from "./tool-definitions.ts";
-import { CircuitBreaker, type CircuitStats } from "./circuit-breaker.ts";
+import { CircuitBreaker } from "./circuit-breaker.ts";
 import { classifyError } from "./tool-error-classifier.ts";
 
 export type { CircuitStats } from "./circuit-breaker.ts";
@@ -64,22 +64,6 @@ export class ToolCircuitBreaker {
     const classification = classifyError(error);
     if (classification.severity === "retriable") {
       this.breaker.recordFailure(toolName, error.message);
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Inspection / management
-  // ---------------------------------------------------------------------------
-
-  getState(toolName: string): CircuitStats {
-    return this.breaker.getState(toolName);
-  }
-
-  reset(toolName?: string): void {
-    if (toolName) {
-      this.breaker.reset(toolName);
-    } else {
-      this.breaker.resetAll();
     }
   }
 }

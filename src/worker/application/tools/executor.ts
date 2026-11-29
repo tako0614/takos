@@ -9,7 +9,7 @@ import {
   ToolExecutionUncertainError,
 } from "./tool-definitions.ts";
 import type { ToolResolver } from "./resolver.ts";
-import { CircuitBreaker, type CircuitStats } from "./circuit-breaker.ts";
+import type { CircuitBreaker } from "./circuit-breaker.ts";
 import {
   checkIdempotency,
   checkIdempotencyForOperationKey,
@@ -208,9 +208,7 @@ export class ToolExecutor implements ToolExecutorLike {
   ) {
     this.resolver = resolver;
     this.context = context;
-    this.circuitBreaker = new ToolCircuitBreaker(
-      circuitBreaker || new CircuitBreaker(),
-    );
+    this.circuitBreaker = new ToolCircuitBreaker(circuitBreaker);
     this.toolExecutionTimeoutMs =
       toolExecutionTimeoutMs || AGENT_TOOL_EXECUTION_TIMEOUT_MS;
     // Wire the idempotency store from the run context so the side-effect-tool
@@ -405,14 +403,6 @@ export class ToolExecutor implements ToolExecutorLike {
           : {}),
       };
     }
-  }
-
-  getCircuitBreakerState(toolName: string): CircuitStats {
-    return this.circuitBreaker.getState(toolName);
-  }
-
-  resetCircuitBreaker(toolName?: string): void {
-    this.circuitBreaker.reset(toolName);
   }
 
   async executeAll(toolCalls: ToolCall[]): Promise<ToolResult[]> {
