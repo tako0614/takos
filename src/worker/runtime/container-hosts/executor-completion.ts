@@ -383,18 +383,11 @@ export async function handleCompleteRun(
   if (leaseError) return leaseError;
   const output = typeof body.output === "string" ? body.output : undefined;
   const errorMessage = typeof body.error === "string" ? body.error : undefined;
-  if (
-    (output !== undefined &&
-      new TextEncoder().encode(output).byteLength > 512 * 1024) ||
-    (errorMessage !== undefined &&
-      new TextEncoder().encode(errorMessage).byteLength > 64 * 1024)
-  ) {
-    return rejectInvalidPayload(
-      output !== undefined &&
-        new TextEncoder().encode(output).byteLength > 512 * 1024
-        ? "output_size"
-        : "error_size",
-    );
+  if (output !== undefined && new TextEncoder().encode(output).byteLength > 512 * 1024) {
+    return rejectInvalidPayload("output_size");
+  }
+  if (errorMessage !== undefined && new TextEncoder().encode(errorMessage).byteLength > 64 * 1024) {
+    return rejectInvalidPayload("error_size");
   }
   const terminalRun = await getDb(env.DB)
     .select({

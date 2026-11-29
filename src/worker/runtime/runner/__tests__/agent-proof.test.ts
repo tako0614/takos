@@ -297,6 +297,40 @@ test("complete-run keeps a post-commit exception retryable and replays the commi
   ]);
 });
 
+test("complete-run checks UTF-8 output before error size without writing", async () => {
+  const state = createQueuedAgentProofState("run_completion_size", "reject oversize");
+  state.run.status = "running";
+  state.run.serviceId = "service_completion_size";
+  state.run.leaseVersion = 1;
+  const env = createAgentProofEnv(state, []);
+  const completion = {
+    runId: state.run.id,
+    serviceId: state.run.serviceId,
+    leaseVersion: state.run.leaseVersion,
+    status: "failed",
+    usage: { inputTokens: 0, outputTokens: 0 },
+    messages: [],
+  };
+  const oversizedError = "あ".repeat(22_000);
+  for (const [output, reason] of [
+    ["あ".repeat(175_000), "output_size"],
+    ["small output", "error_size"],
+  ]) {
+    const response = await handleCompleteRun({
+      ...completion,
+      output,
+      error: oversizedError,
+    }, env as never);
+    assertEquals(response.status, 400);
+    assertEquals(await response.json(), {
+      error: `Invalid complete-run payload: ${reason}`,
+    });
+  }
+  assertEquals(state.run.status, "running");
+  assertEquals(state.messages.length, 0);
+  assertEquals(state.runEvents.length, 0);
+});
+
 test("run queue does not persist a host receipt after the acknowledged lease is replaced", async () => {
   const state = createQueuedAgentProofState(
     "run_dispatch_receipt_fence",
