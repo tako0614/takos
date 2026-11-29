@@ -1,6 +1,8 @@
+import { createClient } from "@libsql/client";
 import { test } from "bun:test";
 import { assertEquals, assertFalse } from "@takos/test/assert";
 import { readFile } from "node:fs/promises";
+import { createPreparedStatement } from "../../../local-platform/d1-prepared-statement.ts";
 import { handleRunConfig, handleRunEvent } from "../executor-control-rpc.ts";
 
 test("handleRunConfig emits current camelCase fields only", async () => {
@@ -44,11 +46,53 @@ test("handleRunConfig leaves engine defaults explicit when budgets are unset", a
   assertEquals(body.maxToolRounds, null);
 });
 
+test("handleRunConfig reads the Run agent type and retains its lookup fallback", async () => {
+  const client = createClient({ url: ":memory:" });
+  try {
+    await client.execute(
+      "CREATE TABLE runs (id TEXT PRIMARY KEY, agent_type TEXT)",
+    );
+    await client.execute({
+      sql: "INSERT INTO runs (id, agent_type) VALUES (?, ?)",
+      args: ["run-config-1", "from-run"],
+    });
+    const env = {
+      DB: {
+        prepare(queryText: string) {
+          return createPreparedStatement(client, queryText);
+        },
+      },
+    } as never;
+
+    const fromRun = await handleRunConfig({ runId: "run-config-1" }, env);
+    assertEquals(fromRun.status, 200);
+    assertEquals((await fromRun.json()).agentType, "from-run");
+
+    await client.execute("DROP TABLE runs");
+    const fallback = await handleRunConfig({ runId: "run-config-1" }, env);
+    assertEquals(fallback.status, 200);
+    assertEquals((await fallback.json()).agentType, "default");
+
+    const explicit = await handleRunConfig(
+      { runId: "run-config-1", agentType: "explicit" },
+      env,
+    );
+    assertEquals(explicit.status, 200);
+    assertEquals((await explicit.json()).agentType, "explicit");
+  } finally {
+    client.close();
+  }
+});
+
 test("executor run-config source does not reintroduce snake_case response fields", async () => {
   for (const sourceFile of [
     {
       label: "../executor-control-rpc.ts",
       url: new URL("../executor-control-rpc.ts", import.meta.url),
+    },
+    {
+      label: "../executor-run-context-rpc.ts",
+      url: new URL("../executor-run-context-rpc.ts", import.meta.url),
     },
   ]) {
     const source = await readFile(sourceFile.url, "utf8");

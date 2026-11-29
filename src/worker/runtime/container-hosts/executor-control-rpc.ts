@@ -17,7 +17,6 @@ import { type TtlMs, ttlMs } from "@takos/worker-platform-utils/ttl";
 import { persistMessage } from "../../application/services/agent/message-persistence.ts";
 import type { AgentMessage } from "../../application/services/agent/agent-models.ts";
 import { updateRunStatusImpl } from "../../application/services/agent/runner-history.ts";
-import { getAgentConfig } from "../../application/services/agent/runner-config.ts";
 import {
   buildTerminalPayload,
   buildRunNotifierEmitPayload,
@@ -57,6 +56,7 @@ export {
   handleSkillCatalog,
   handleSkillPlan,
   handleSkillRuntimeContext,
+  handleRunConfig,
   resolveRunThreadTenant,
 } from "./executor-run-context-rpc.ts";
 
@@ -110,49 +110,6 @@ function cleanupRecentRunEventKeys(nowMs: number): void {
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
-
-/**
- * Resolve the agent runtime config for a run.
- *
- * The takos-agent wrapper reads this once while starting a run. It carries only
- * Worker-owned prompt policy and the engine graph/tool-round budgets plus
- * temperature; the separate tool-catalog RPC is the sole tool authority.
- */
-export async function handleRunConfig(
-  body: Record<string, unknown>,
-  env: Env,
-): Promise<Response> {
-  const runId = typeof body.runId === "string" ? body.runId : null;
-  const explicitAgentType =
-    typeof body.agentType === "string" ? body.agentType : null;
-
-  let agentType = explicitAgentType;
-  if (!agentType && runId) {
-    try {
-      const db = getDb(env.DB);
-      const run = await db
-        .select({ agentType: runs.agentType })
-        .from(runs)
-        .where(eq(runs.id, runId))
-        .get();
-      agentType = run?.agentType ?? null;
-    } catch (e) {
-      logWarn("Failed to look up run agentType", {
-        module: "executor-host",
-        detail: e,
-      });
-    }
-  }
-
-  const config = getAgentConfig(agentType ?? "default", env);
-  return ok({
-    agentType: config.type,
-    systemPrompt: config.systemPrompt,
-    maxGraphSteps: config.maxGraphSteps ?? null,
-    maxToolRounds: config.maxToolRounds ?? null,
-    temperature: config.temperature ?? null,
-  });
-}
 
 export async function handleAddMessage(
   body: Record<string, unknown>,

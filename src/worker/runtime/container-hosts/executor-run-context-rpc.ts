@@ -1,11 +1,12 @@
-/** Token-bound Run context read RPCs for conversation and skills. */
+/** Agent startup context reads; tenant-scoped reads use the token-bound Run. */
 
 import { getDb } from "../../infra/db/index.ts";
 import { runs } from "../../infra/db/schema.ts";
 import { eq } from "drizzle-orm";
-import { logError } from "../../shared/utils/logger.ts";
+import { logError, logWarn } from "../../shared/utils/logger.ts";
 import type { AgentMessage } from "../../application/services/agent/agent-models.ts";
 import { buildConversationHistory } from "../../application/services/agent/runner-history.ts";
+import { getAgentConfig } from "../../application/services/agent/runner-config.ts";
 import {
   buildSkillResolutionContext,
   resolveSkillPlanForRun,
@@ -15,6 +16,49 @@ import { listSkillTemplates } from "../../application/services/agent/skill-templ
 import { listMcpServers } from "../../application/services/platform/mcp.ts";
 import type { Env } from "../../shared/types/index.ts";
 import { classifyProxyError, err, ok } from "./executor-utils.ts";
+
+/**
+ * Resolve the agent runtime config for a run.
+ *
+ * The takos-agent wrapper reads this once while starting a run. It carries only
+ * Worker-owned prompt policy and the engine graph/tool-round budgets plus
+ * temperature; the separate tool-catalog RPC is the sole tool authority.
+ */
+export async function handleRunConfig(
+  body: Record<string, unknown>,
+  env: Env,
+): Promise<Response> {
+  const runId = typeof body.runId === "string" ? body.runId : null;
+  const explicitAgentType =
+    typeof body.agentType === "string" ? body.agentType : null;
+
+  let agentType = explicitAgentType;
+  if (!agentType && runId) {
+    try {
+      const db = getDb(env.DB);
+      const run = await db
+        .select({ agentType: runs.agentType })
+        .from(runs)
+        .where(eq(runs.id, runId))
+        .get();
+      agentType = run?.agentType ?? null;
+    } catch (e) {
+      logWarn("Failed to look up run agentType", {
+        module: "executor-host",
+        detail: e,
+      });
+    }
+  }
+
+  const config = getAgentConfig(agentType ?? "default", env);
+  return ok({
+    agentType: config.type,
+    systemPrompt: config.systemPrompt,
+    maxGraphSteps: config.maxGraphSteps ?? null,
+    maxToolRounds: config.maxToolRounds ?? null,
+    temperature: config.temperature ?? null,
+  });
+}
 
 /**
  * Resolve the authoritative tenant + thread for a control RPC from the
