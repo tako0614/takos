@@ -1,4 +1,4 @@
-import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 import type { Accessor } from "solid-js";
 import type { ChatAttachmentMetadata } from "../views/chat/messageMetadata.ts";
 import { useI18n } from "../store/i18n.ts";
@@ -116,7 +116,7 @@ export function useChatAttachments({
     const uploaded: ChatAttachmentMetadata[] = [];
 
     for (const file of selectedFiles) {
-      const uploadRes = await rpc.spaces[":spaceId"].storage["upload-url"]
+      const uploadRes = await exactRpc.spaces[":spaceId"].storage["upload-url"]
         .$post({
           param: { spaceId: currentSpaceId },
           json: {
@@ -139,10 +139,7 @@ export function useChatAttachments({
         );
       }
 
-      const uploadData = await rpcJson<{
-        file_id: string;
-        upload_url: string;
-      }>(uploadRes);
+      const uploadData = await rpcJson(uploadRes);
 
       const blobRes = await fetch(uploadData.upload_url, {
         method: "PUT",
@@ -156,7 +153,7 @@ export function useChatAttachments({
         throw new Error(t("failedToUploadAttachment", { name: file.name }));
       }
 
-      const confirmRes = await rpc.spaces[":spaceId"].storage["confirm-upload"]
+      const confirmRes = await exactRpc.spaces[":spaceId"].storage["confirm-upload"]
         .$post({
           param: { spaceId: currentSpaceId },
           json: { file_id: uploadData.file_id },
@@ -172,15 +169,7 @@ export function useChatAttachments({
         );
       }
 
-      const confirmData = await rpcJson<{
-        file: {
-          id: string;
-          path: string;
-          name: string;
-          mime_type: string | null;
-          size: number;
-        };
-      }>(confirmRes);
+      const confirmData = await rpcJson(confirmRes);
 
       uploaded.push({
         file_id: confirmData.file.id,

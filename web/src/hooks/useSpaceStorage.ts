@@ -20,6 +20,10 @@ export interface StorageBulkMoveResult {
   failedIds: string[];
 }
 
+function isUnauthorizedStatus(status: number): boolean {
+  return status === 401;
+}
+
 interface UseSpaceStorageReturn {
   files: () => StorageFile[];
   currentPath: () => string;
@@ -143,7 +147,7 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const urlRes = await rpc.spaces[":spaceId"].storage["upload-url"].$post({
+      const urlRes = await exactRpc.spaces[":spaceId"].storage["upload-url"].$post({
         param: { spaceId: currentSpaceId },
         json: {
           name: file.name,
@@ -153,14 +157,9 @@ export function useSpaceStorage(
         },
       });
       if (!isCurrent()) return null;
-      authenticationRequired = urlRes.status === 401;
+      authenticationRequired = isUnauthorizedStatus(urlRes.status);
 
-      const urlData = await rpcJson<{
-        file_id: string;
-        upload_url: string;
-        r2_key: string;
-        expires_at: string;
-      }>(urlRes, { isCurrent });
+      const urlData = await rpcJson(urlRes, { isCurrent });
       if (!isCurrent()) return null;
 
       const uploadRes = await fetch(urlData.upload_url, {
@@ -176,15 +175,15 @@ export function useSpaceStorage(
         throw new Error(t("failedToUploadFile"));
       }
 
-      const confirmRes = await rpc.spaces[":spaceId"].storage["confirm-upload"]
+      const confirmRes = await exactRpc.spaces[":spaceId"].storage["confirm-upload"]
         .$post({
           param: { spaceId: currentSpaceId },
           json: { file_id: urlData.file_id },
         });
       if (!isCurrent()) return null;
-      authenticationRequired = confirmRes.status === 401;
+      authenticationRequired = isUnauthorizedStatus(confirmRes.status);
 
-      const confirmData = await rpcJson<{ file: StorageFile }>(confirmRes, { isCurrent });
+      const confirmData = await rpcJson(confirmRes, { isCurrent });
       if (!isCurrent()) return null;
       await loadFiles(parentPath);
       return confirmData.file;
@@ -381,13 +380,13 @@ export function useSpaceStorage(
     setError(null);
 
     try {
-      const res = await rpc.spaces[":spaceId"].storage["download-url"].$get({
+      const res = await exactRpc.spaces[":spaceId"].storage["download-url"].$get({
         param: { spaceId: currentSpaceId },
         query: { file_id: fileId },
       });
 
       if (!isCurrent()) return null;
-      const data = await rpcJson<{ download_url: string }>(res, { isCurrent });
+      const data = await rpcJson(res, { isCurrent });
       return isCurrent() ? data.download_url : null;
     } catch (err) {
       if (isCurrent()) setError(getErrorMessage(err, t("failedToGetDownloadUrl")));

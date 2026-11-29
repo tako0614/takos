@@ -84,6 +84,38 @@ type StorageBulkDeleteResponse = InferResponseType<
 type StorageBulkDeleteErrorsAreExact = Assert<
   Equal<StorageBulkDeleteResponse["failed_ids"], string[]>
 >;
+type StorageUploadUrl = typeof exactRpc.spaces[":spaceId"]["storage"]["upload-url"]["$post"];
+type StorageConfirmUpload = typeof exactRpc.spaces[":spaceId"]["storage"]["confirm-upload"]["$post"];
+type StorageDownloadUrl = typeof exactRpc.spaces[":spaceId"]["storage"]["download-url"]["$get"];
+type StorageUploadStatusIsExact = Assert<
+  Equal<Awaited<ReturnType<StorageUploadUrl>>["status"], 201>
+>;
+type StorageConfirmStatusIsExact = Assert<
+  Equal<Awaited<ReturnType<StorageConfirmUpload>>["status"], 200>
+>;
+type StorageDownloadStatusIsExact = Assert<
+  Equal<Awaited<ReturnType<StorageDownloadUrl>>["status"], 200>
+>;
+type StorageUploadResponseIsExact = Assert<
+  Equal<InferResponseType<StorageUploadUrl, 201>, {
+    file_id: string;
+    upload_url: string;
+    r2_key: string;
+    expires_at: string;
+  }>
+>;
+type StorageConfirmResponseIsExact = Assert<
+  Equal<InferResponseType<StorageConfirmUpload, 200>, {
+    file: Omit<SpaceStorageFile, "r2_key">;
+  }>
+>;
+type StorageDownloadResponseIsExact = Assert<
+  Equal<InferResponseType<StorageDownloadUrl, 200>, {
+    download_url: string;
+    expires_at: string;
+    file: Omit<SpaceStorageFile, "r2_key">;
+  }>
+>;
 
 function checkSetupContract(client: typeof exactRpc): void {
   // Known no-body endpoints accept an omitted argument.
@@ -278,6 +310,59 @@ async function checkStorageManagementInference(client: typeof exactRpc): Promise
   void data.files[0].r2_key;
 }
 
+function checkStorageTransferContract(client: typeof exactRpc): void {
+  const storage = client.spaces[":spaceId"].storage;
+  void storage["upload-url"].$post({
+    param: { spaceId: "space-id" },
+    json: { name: "file.txt", size: 4, parent_path: "/", mime_type: "text/plain" },
+  });
+  void storage["confirm-upload"].$post({
+    param: { spaceId: "space-id" },
+    json: { file_id: "file-id" },
+  });
+  void storage["download-url"].$get({
+    param: { spaceId: "space-id" },
+    query: { file_id: "file-id" },
+  });
+
+  // @ts-expect-error Upload URL creation requires a file size.
+  void storage["upload-url"].$post({ param: { spaceId: "space-id" }, json: { name: "file.txt" } });
+  // @ts-expect-error Upload confirmation requires a file ID.
+  void storage["confirm-upload"].$post({ param: { spaceId: "space-id" }, json: {} });
+  // @ts-expect-error Download URL requires a space path parameter.
+  void storage["download-url"].$get({ query: { file_id: "file-id" } });
+  // @ts-expect-error Binary ZIP download is not part of this JSON transfer contract.
+  void storage["download-zip"].$get({ param: { spaceId: "space-id" }, query: { path: "/" } });
+}
+
+async function checkStorageTransferInference(client: typeof exactRpc): Promise<void> {
+  const storage = client.spaces[":spaceId"].storage;
+  const upload = await rpcJson(await storage["upload-url"].$post({
+    param: { spaceId: "space-id" },
+    json: { name: "file.txt", size: 4 },
+  }));
+  const uploadUrl: string = upload.upload_url;
+  const uploadKey: string = upload.r2_key;
+  void uploadUrl;
+  void uploadKey;
+  const confirmed = await rpcJson(await storage["confirm-upload"].$post({
+    param: { spaceId: "space-id" },
+    json: { file_id: upload.file_id },
+  }));
+  const fileName: string = confirmed.file.name;
+  void fileName;
+  // @ts-expect-error Confirmed public files have no internal R2 key.
+  void confirmed.file.r2_key;
+  const downloaded = await rpcJson(await storage["download-url"].$get({
+    param: { spaceId: "space-id" },
+    query: { file_id: upload.file_id },
+  }));
+  const expiresAt: string = downloaded.expires_at;
+  void expiresAt;
+  // @ts-expect-error Download URL metadata has no upload URL.
+  void downloaded.upload_url;
+}
+
 type AgentTaskListResponse = InferResponseType<
   typeof exactRpc.spaces[":spaceId"]["agent-tasks"]["$get"]
 >;
@@ -383,6 +468,8 @@ void checkThreadShareContract;
 void checkThreadShareInference;
 void checkStorageManagementContract;
 void checkStorageManagementInference;
+void checkStorageTransferContract;
+void checkStorageTransferInference;
 void checkAgentTaskCrudContract;
 void checkAgentTaskCrudInference;
 type _SetupCompleteResponseIsExact = SetupCompleteResponseIsExact;
@@ -397,6 +484,12 @@ type _ThreadShareRevokeResponseIsExact = ThreadShareRevokeResponseIsExact;
 type _StorageListFileIsExact = StorageListFileIsExact;
 type _StorageListTruncatedIsExact = StorageListTruncatedIsExact;
 type _StorageBulkDeleteErrorsAreExact = StorageBulkDeleteErrorsAreExact;
+type _StorageUploadStatusIsExact = StorageUploadStatusIsExact;
+type _StorageConfirmStatusIsExact = StorageConfirmStatusIsExact;
+type _StorageDownloadStatusIsExact = StorageDownloadStatusIsExact;
+type _StorageUploadResponseIsExact = StorageUploadResponseIsExact;
+type _StorageConfirmResponseIsExact = StorageConfirmResponseIsExact;
+type _StorageDownloadResponseIsExact = StorageDownloadResponseIsExact;
 type _AgentTaskListIsExact = AgentTaskListIsExact;
 type _AgentTaskCreateIsExact = AgentTaskCreateIsExact;
 type _AgentTaskPatchAgreesWithCreate = AgentTaskPatchAgreesWithCreate;
