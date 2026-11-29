@@ -160,6 +160,14 @@ export interface RpcJsonOptions {
   isCurrent?: () => boolean;
 }
 
+export function rpcJson<T>(
+  response: ClientResponse<T>,
+  options?: RpcJsonOptions,
+): Promise<T>;
+export function rpcJson<T>(
+  response: JsonResponseLike,
+  options?: RpcJsonOptions,
+): Promise<T>;
 export async function rpcJson<T>(
   response: JsonResponseLike,
   options?: RpcJsonOptions,

@@ -1,11 +1,10 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 import {
   DEFAULT_MODEL_ID,
   FALLBACK_MODELS,
   type ModelSelectOption,
 } from "../lib/modelCatalog.ts";
-import type { ModelOption } from "../views/agent/work/task-work-types.ts";
 
 export interface UseChatModelSelectionOptions {
   spaceId: Accessor<string>;
@@ -36,22 +35,13 @@ export function useChatModelSelection({
     isCancelled?: () => boolean,
   ): Promise<void> => {
     try {
-      const res = await rpc.spaces[":spaceId"].model.$get({
+      const res = await exactRpc.spaces[":spaceId"].model.$get({
         param: { spaceId: currentSpaceId },
       });
-      const data = await rpcJson<{
-        ai_model?: string;
-        model?: string;
-        model_backend?: string;
-        available_models: {
-          openai: ModelOption[];
-          anthropic: ModelOption[];
-          google: ModelOption[];
-        };
-      }>(res, { isCurrent: () => !isCancelled?.() });
+      const data = await rpcJson(res, { isCurrent: () => !isCancelled?.() });
 
       const modelBackend = data.model_backend || "openai";
-      let raw: ModelOption[] | undefined;
+      let raw: typeof data.available_models.openai | undefined;
       if (modelBackend === "anthropic") {
         raw = data.available_models?.anthropic;
       } else if (modelBackend === "google") {

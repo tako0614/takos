@@ -89,6 +89,49 @@ test("rpcJson - returns parsed JSON on 2xx", async () => {
 test("exactRpc is the existing runtime RPC proxy", () => {
   assertEquals(exactRpc, rpc);
   assertEquals(exactRpc.setup.complete.$path(), "/setup/complete");
+  assertEquals(
+    exactRpc.spaces[":spaceId"].model.$path({
+      param: { spaceId: "space-id" },
+    }),
+    "/spaces/space-id/model",
+  );
+});
+
+test("exact space model calls keep the existing GET and PATCH requests", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: Array<{ path: string; method: string; body: string | null }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      requests.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        body: typeof init?.body === "string" ? init.body : null,
+      });
+      return Promise.resolve(
+        new Response(JSON.stringify({ model: "gpt-5.5" }), {
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }) as typeof fetch;
+
+    await exactRpc.spaces[":spaceId"].model.$get({
+      param: { spaceId: "space-id" },
+    });
+    await exactRpc.spaces[":spaceId"].model.$patch({
+      param: { spaceId: "space-id" },
+      json: { model: "gpt-5.5" },
+    });
+    assertEquals(requests, [
+      { path: "/api/spaces/space-id/model", method: "GET", body: null },
+      {
+        path: "/api/spaces/space-id/model",
+        method: "PATCH",
+        body: '{"model":"gpt-5.5"}',
+      },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("apiJson - fetches JSON with an Accept header", async () => {

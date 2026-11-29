@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { exactRpc } from "../../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 
 type Equal<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends
@@ -10,6 +10,20 @@ type SetupCompleteResponse = InferResponseType<
 >;
 type SetupCompleteResponseIsExact = Assert<
   Equal<SetupCompleteResponse, { success: true }>
+>;
+type SpaceModelResponse = InferResponseType<
+  typeof exactRpc.spaces[":spaceId"]["model"]["$get"]
+>;
+type SpaceModelGetPatchAgree = Assert<
+  Equal<
+    SpaceModelResponse,
+    InferResponseType<
+      typeof exactRpc.spaces[":spaceId"]["model"]["$patch"]
+    >
+  >
+>;
+type SpaceModelFieldIsExact = Assert<
+  Equal<SpaceModelResponse["model_backend"], "openai" | "anthropic" | "google">
 >;
 
 function checkSetupContract(client: typeof exactRpc): void {
@@ -25,7 +39,48 @@ function checkSetupContract(client: typeof exactRpc): void {
   void client.setup.complete.$post({ json: { complete: true } });
 }
 
+function checkSpaceModelContract(client: typeof exactRpc): void {
+  void client.spaces[":spaceId"].model.$get({
+    param: { spaceId: "space-id" },
+  });
+  void client.spaces[":spaceId"].model.$patch({
+    param: { spaceId: "space-id" },
+    json: { model: "gpt-5.5" },
+  });
+
+  // @ts-expect-error Space-scoped model requests need their path parameter.
+  void client.spaces[":spaceId"].model.$get();
+  void client.spaces[":spaceId"].model.$patch({
+    param: { spaceId: "space-id" },
+    // @ts-expect-error The model update requires a model name.
+    json: {},
+  });
+  // @ts-expect-error No confirmed model delete route exists.
+  void client.spaces[":spaceId"].model.$delete({
+    param: { spaceId: "space-id" },
+  });
+}
+
+async function checkSpaceModelInference(client: typeof exactRpc): Promise<void> {
+  const response = await client.spaces[":spaceId"].model.$get({
+    param: { spaceId: "space-id" },
+  });
+  const model = await rpcJson(response);
+  const backend: "openai" | "anthropic" | "google" = model.model_backend;
+  const tokenLimit: number = model.token_limit;
+  const optionName: string = model.available_models.openai[0].name;
+  void backend;
+  void tokenLimit;
+  void optionName;
+  // @ts-expect-error The response has no storage setting.
+  void model.storage;
+}
+
 // Referencing the function keeps this type-only check in the compiled program
 // without issuing the endpoint at module load time.
 void checkSetupContract;
+void checkSpaceModelContract;
+void checkSpaceModelInference;
 type _SetupCompleteResponseIsExact = SetupCompleteResponseIsExact;
+type _SpaceModelGetPatchAgree = SpaceModelGetPatchAgree;
+type _SpaceModelFieldIsExact = SpaceModelFieldIsExact;

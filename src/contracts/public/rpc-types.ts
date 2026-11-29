@@ -186,9 +186,48 @@ type PaginationQuery = {
   offset?: string;
 };
 
+export interface SpaceModelOption {
+  id: string;
+  name: string;
+  description?: string;
+  source?: "models_api" | "gateway" | "fallback";
+  disabled?: boolean;
+}
+
+export interface SpaceModelSettingsResponse {
+  ai_model: string;
+  model: string;
+  model_backend: "openai" | "anthropic" | "google";
+  available_models: {
+    openai: SpaceModelOption[];
+    anthropic: SpaceModelOption[];
+    google: SpaceModelOption[];
+  };
+  catalog_status: "fresh" | "cached" | "fallback" | "unconfigured";
+  token_limit: number;
+}
+
+export type SpaceModelUpdateRequest = (
+  | { model: string; ai_model?: string }
+  | { model?: string; ai_model: string }
+) & {
+  provider?: string;
+  model_backend?: string;
+};
+
 type KnownApiRouteSchema = {
   "/setup/complete": {
     $post: JsonEndpoint<ApiRouteNoBody, { success: true }>;
+  };
+  "/spaces/:spaceId/model": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"spaceId">,
+      SpaceModelSettingsResponse
+    >;
+    $patch: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<SpaceModelUpdateRequest>,
+      SpaceModelSettingsResponse
+    >;
   };
   "/me/privacy": {
     $get: JsonEndpoint<Record<string, never>, PrivacyAccessSummaryResponse>;
