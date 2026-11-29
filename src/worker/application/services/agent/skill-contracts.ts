@@ -32,6 +32,83 @@ export interface CustomSkillMetadata {
   execution_contract?: Partial<SkillExecutionContract>;
 }
 
+export type SkillAvailabilityStatus = "available" | "warning" | "unavailable";
+
+export interface SkillCatalogEntry {
+  id: string;
+  name: string;
+  description: string;
+  triggers: string[];
+  source: SkillSource;
+  category?: SkillCategory;
+  locale?: SkillLocale;
+  version?: string;
+  activation_tags?: string[];
+  execution_contract: SkillExecutionContract;
+  availability: SkillAvailabilityStatus;
+  availability_reasons: string[];
+}
+
+export interface SkillContext extends SkillCatalogEntry {
+  instructions: string;
+  priority?: number;
+  metadata?: CustomSkillMetadata;
+}
+
+export interface SkillSelection {
+  skill: SkillContext;
+  score: number;
+  reasons: string[];
+}
+
+export interface SkillResolutionContext {
+  conversation: string[];
+  threadTitle?: string | null;
+  threadSummary?: string | null;
+  threadKeyPoints?: string[];
+  runInput?: Record<string, unknown>;
+  agentType?: string;
+  spaceLocale?: string | null;
+  preferredLocale?: string | null;
+  acceptLanguage?: string | null;
+  maxSelected?: number;
+  availableToolNames?: string[];
+  availableMcpServerNames?: string[];
+  availableTemplateIds?: string[];
+}
+
+export const DEFAULT_EXECUTION_CONTRACT: SkillExecutionContract = {
+  preferred_tools: [],
+  durable_output_hints: [],
+  output_modes: ["chat"],
+  required_mcp_servers: [],
+  template_ids: [],
+};
+
+export function cloneExecutionContract(
+  contract?: Partial<SkillExecutionContract> | null,
+): SkillExecutionContract {
+  return {
+    preferred_tools: [
+      ...(contract?.preferred_tools ?? DEFAULT_EXECUTION_CONTRACT.preferred_tools),
+    ],
+    durable_output_hints: [
+      ...(contract?.durable_output_hints ??
+        DEFAULT_EXECUTION_CONTRACT.durable_output_hints),
+    ],
+    output_modes: [
+      ...(contract?.output_modes ?? DEFAULT_EXECUTION_CONTRACT.output_modes),
+    ],
+    required_mcp_servers: [
+      ...(contract?.required_mcp_servers ??
+        DEFAULT_EXECUTION_CONTRACT.required_mcp_servers),
+    ],
+    template_ids: [
+      ...(contract?.template_ids ?? DEFAULT_EXECUTION_CONTRACT.template_ids),
+    ],
+  };
+}
+
 const SKILL_OUTPUT_MODE_ALIASES: Record<
   Exclude<DocumentedSkillOutputMode, "artifact">,
   SkillOutputMode

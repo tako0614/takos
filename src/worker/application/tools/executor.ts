@@ -47,13 +47,6 @@ import { ToolCircuitBreaker } from "./tool-circuit-breaker.ts";
 import { combineSignals } from "@takos/worker-platform-utils/abort";
 import { assertValidToolArguments } from "./argument-validator.ts";
 
-// Public executor setup exports.
-export { createToolExecutor } from "./executor-setup.ts";
-export {
-  buildPerRunCapabilityRegistry,
-  toOpenAIFunctions,
-} from "./executor-utils.ts";
-
 export interface ToolExecutorLike {
   execute(
     toolCall: ToolCall,

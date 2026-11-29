@@ -35,3 +35,9 @@ deploy/cloudflare/.takos-release-bundle.*/
 tmp/
 temp/
 *.tmp
+
+# Local code health tooling
+.desloppify/
+/.agents/skills/desloppify
+/.agents/skills/codebase-design
+/.agents/skills/incremental-implementation

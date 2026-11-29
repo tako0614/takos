@@ -1,8 +1,7 @@
 /**
  * Skill Resolution, Activation, and Prompt Building.
  *
- * Contains type definitions shared across skill modules, availability
- * evaluation, skill activation with budget enforcement, and the
+ * Contains availability evaluation, skill activation with budget enforcement, and the
  * prompt-building logic that injects activated skill contracts into
  * the agent system prompt.
  *
@@ -11,69 +10,32 @@
  */
 
 import type {
-  CustomSkillMetadata,
-  SkillCategory,
-  SkillExecutionContract,
+  SkillCatalogEntry,
+  SkillContext,
   SkillLocale,
-  SkillSource,
+  SkillResolutionContext,
+  SkillSelection,
 } from "./skill-contracts.ts";
-import { cloneExecutionContract } from "./skill-scoring.ts";
+import { cloneExecutionContract } from "./skill-contracts.ts";
 import { selectRelevantSkills } from "./skill-scoring.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
 import { sanitizeSkillContent } from "./injection-detector.ts";
 
 // ── Re-exported types from skill-contracts ──────────────────────────────
 
-export type { SkillCategory, SkillSource } from "./skill-contracts.ts";
+export type {
+  SkillAvailabilityStatus,
+  SkillCatalogEntry,
+  SkillCategory,
+  SkillContext,
+  SkillResolutionContext,
+  SkillSelection,
+  SkillSource,
+} from "./skill-contracts.ts";
 
 // ── Types ───────────────────────────────────────────────────────────────
 
-export type SkillAvailabilityStatus = "available" | "warning" | "unavailable";
-
 export interface SkillAvailabilityContext {
-  availableToolNames?: string[];
-  availableMcpServerNames?: string[];
-  availableTemplateIds?: string[];
-}
-
-export interface SkillCatalogEntry {
-  id: string;
-  name: string;
-  description: string;
-  triggers: string[];
-  source: SkillSource;
-  category?: SkillCategory;
-  locale?: SkillLocale;
-  version?: string;
-  activation_tags?: string[];
-  execution_contract: SkillExecutionContract;
-  availability: SkillAvailabilityStatus;
-  availability_reasons: string[];
-}
-
-export interface SkillContext extends SkillCatalogEntry {
-  instructions: string;
-  priority?: number;
-  metadata?: CustomSkillMetadata;
-}
-
-export interface SkillSelection {
-  skill: SkillContext;
-  score: number;
-  reasons: string[];
-}
-
-export interface SkillResolutionContext {
-  conversation: string[];
-  threadTitle?: string | null;
-  threadSummary?: string | null;
-  threadKeyPoints?: string[];
-  runInput?: Record<string, unknown>;
-  agentType?: string;
-  spaceLocale?: string | null;
-  preferredLocale?: string | null;
-  acceptLanguage?: string | null;
-  maxSelected?: number;
   availableToolNames?: string[];
   availableMcpServerNames?: string[];
   availableTemplateIds?: string[];

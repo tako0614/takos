@@ -34,10 +34,8 @@ import {
   resolveSkillPlanForRun,
 } from "../../application/services/agent/skills.ts";
 import { listDetailedSkillContext } from "../../application/services/source/skills.ts";
-import {
-  createToolExecutor,
-  type ToolExecutorLike,
-} from "../../application/tools/executor.ts";
+import { createToolExecutor } from "../../application/tools/executor-setup.ts";
+import type { ToolExecutorLike } from "../../application/tools/executor.ts";
 import { AGENT_DISABLED_CUSTOM_TOOLS } from "../../application/tools/tool-policy.ts";
 import type { ToolCall } from "../../application/tools/tool-definitions.ts";
 import type { RuntimeMcpInterfaceConfig } from "../../application/tools/mcp-tools.ts";
