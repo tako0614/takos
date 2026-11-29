@@ -7,7 +7,7 @@ import {
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import type { WorkerEnv } from "../runtime/worker/env.ts";
-import { createWorkerRuntime } from "../runtime/worker/index.ts";
+import { createWorkerRuntime } from "../runtime/worker/runtime-factory.ts";
 import { createNodeWebEnv } from "../node-platform/env-builder.ts";
 import {
   buildLocalMessageBatch,

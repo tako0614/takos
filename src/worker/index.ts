@@ -5,7 +5,7 @@ import type {
   PlatformScheduledController,
 } from "./shared/types/bindings.ts";
 import { createWebWorker } from "./web.ts";
-import { createWorkerRuntime } from "./runtime/worker/runtime-factory.ts";
+import { createWorkerRuntime } from "./runtime/worker/index.ts";
 
 export {
   NotificationNotifierDO,

@@ -7,7 +7,6 @@ import type {
 import type { WorkerEnv as Env } from "./env.ts";
 import type { IndexJobQueueMessage } from "../../shared/types/index.ts";
 import { logError } from "../../shared/utils/logger.ts";
-import { buildWorkersWorkerPlatform } from "../../platform/adapters/workers.ts";
 import type { ControlPlatform } from "../../platform/platform-config.ts";
 import { classifyWorkerQueueName } from "../queues/queue-names.ts";
 
@@ -58,7 +57,7 @@ export function createWorkerRuntime(
     env: Env,
   ) =>
     | ControlPlatform<Env>
-    | Promise<ControlPlatform<Env>> = buildWorkersWorkerPlatform,
+    | Promise<ControlPlatform<Env>>,
 ) {
   return {
     // ---------------------------------------------------------------------------
