@@ -75,8 +75,10 @@ import {
   getRequiredProxyCapability,
   isProxyRequestAuthorized,
 } from "./executor-auth.ts";
-import { assertRunExecutionAccess } from "./executor-run-state.ts";
-import { ensureRunLease } from "./executor-control-rpc.ts";
+import {
+  assertRunExecutionAccess,
+  ensureRunLease,
+} from "./executor-run-state.ts";
 
 // ---------------------------------------------------------------------------
 // Public executor-host helper exports
