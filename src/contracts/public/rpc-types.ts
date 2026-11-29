@@ -1,6 +1,11 @@
 import type { Hono } from "hono";
 import type { Space } from "../../worker/shared/types/spaces.ts";
 import type { SpaceStorageFile } from "../../worker/shared/types/storage.ts";
+import type {
+  AgentTask,
+  AgentTaskPriority,
+  AgentTaskStatus,
+} from "../../worker/shared/types/agent-tasks.ts";
 import type { ThreadShareRecord } from "./shared/types/index.ts";
 
 export type { ThreadShareRecord } from "./shared/types/index.ts";
@@ -252,6 +257,34 @@ export interface ThreadShareCreateRequest {
   expires_in_days?: number;
 }
 
+export interface AgentTaskCreateRequest {
+  title: string;
+  description?: string;
+  status?: AgentTaskStatus;
+  priority?: AgentTaskPriority;
+  agent_type?: string;
+  model?: string;
+  plan?: Record<string, unknown> | string;
+  due_at?: string;
+  thread_id?: string;
+  create_thread?: boolean;
+}
+
+export interface AgentTaskUpdateRequest {
+  title?: string;
+  description?: string | null;
+  status?: AgentTaskStatus;
+  priority?: AgentTaskPriority;
+  agent_type?: string;
+  model?: string | null;
+  plan?: Record<string, unknown> | string | null;
+  due_at?: string | null;
+  thread_id?: string | null;
+  last_run_id?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+}
+
 type KnownApiRouteSchema = {
   "/setup/complete": {
     $post: JsonEndpoint<ApiRouteNoBody, { success: true }>;
@@ -321,6 +354,27 @@ type KnownApiRouteSchema = {
       ApiRouteParam<"spaceId"> & ApiRouteJson<{ renames: Array<{ file_id: string; name: string }> }>,
       { renamed: StorageFileResponse[]; errors: StorageOperationError[]; success_count: number; error_count: number }
     >;
+  };
+  "/spaces/:spaceId/agent-tasks": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & {
+        query?: { status?: AgentTaskStatus; limit?: string; offset?: string };
+      },
+      { tasks: AgentTask[] }
+    >;
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<AgentTaskCreateRequest>,
+      { task: AgentTask },
+      201
+    >;
+  };
+  "/agent-tasks/:id": {
+    $get: JsonEndpoint<ApiRouteParam<"id">, { task: AgentTask }>;
+    $patch: JsonEndpoint<
+      ApiRouteParam<"id"> & ApiRouteJson<AgentTaskUpdateRequest>,
+      { task: AgentTask }
+    >;
+    $delete: JsonEndpoint<ApiRouteParam<"id">, { success: true }>;
   };
   "/threads/:id/share": {
     $post: JsonEndpoint<
