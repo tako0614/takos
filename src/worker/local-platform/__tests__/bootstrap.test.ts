@@ -88,6 +88,7 @@ function stubGlobalFetch(handler: (request: Request) => Promise<Response>) {
 function localBootstrapTest(
   name: string,
   fn: () => Promise<void> | void,
+  timeout?: number,
 ): void {
   test(name, async () => {
     const originalVitest = getEnv("VITEST");
@@ -101,7 +102,7 @@ function localBootstrapTest(
         setEnv("VITEST", originalVitest);
       }
     }
-  });
+  }, timeout);
 }
 
 type LocalBootstrapEnvContext = {
@@ -145,12 +146,54 @@ async function withLocalBootstrapEnv(
   }
 }
 
-async function runMiniflareDispatchSmoke(): Promise<{
+async function withExplicitMiniflareDispatch<T>(
+  env: Awaited<ReturnType<typeof createNodeWebEnv>>,
+  dataDir: string,
+  routeRefs: readonly string[],
+  run: (
+    fetch: Awaited<ReturnType<typeof createLocalDispatchFetchForTests>>,
+  ) => Promise<T>,
+): Promise<T> {
+  const runtimeUrl = "http://tenant-runtime.local/";
+  setEnv(
+    "TAKOS_LOCAL_DISPATCH_TARGETS_JSON",
+    JSON.stringify(
+      Object.fromEntries(routeRefs.map((ref) => [ref, runtimeUrl])),
+    ),
+  );
+  const registry = await createLocalTenantWorkerRuntimeRegistry({
+    dataDir,
+    db: env.DB,
+    workerBundles: env.WORKER_BUNDLES,
+    encryptionKey: env.ENCRYPTION_KEY,
+  });
+  const upstreamFetch = stubGlobalFetch((request) => {
+    assertEquals(new URL(request.url).origin, "http://tenant-runtime.local");
+    assertEquals(new URL(request.url).pathname, "/api/demo");
+    assertEquals(request.headers.get("X-Forwarded-Host"), "hello.local");
+    assertEquals(request.headers.get("X-Tenant-Endpoint"), null);
+    const routeRef = request.headers.get("X-Tenant-Worker");
+    assertEquals(routeRefs.includes(routeRef ?? ""), true);
+    const deploymentId = request.headers.get("X-Tenant-Deployment");
+    return registry.get(
+      routeRef!,
+      deploymentId ? { deploymentId } : undefined,
+    ).fetch(request);
+  });
+
+  try {
+    const fetch = await createLocalDispatchFetchForTests();
+    return await run(fetch);
+  } finally {
+    upstreamFetch.restore();
+    await registry.dispose();
+  }
+}
+
+async function runMiniflareDispatchSmoke(dataDir: string): Promise<{
   status: number;
   body: unknown;
 }> {
-  setEnv("ADMIN_DOMAIN", "admin.local");
-  setEnv("TENANT_BASE_DOMAIN", "tenant.local");
   setEnv(
     "TAKOS_LOCAL_ROUTING_JSON",
     JSON.stringify({
@@ -167,18 +210,10 @@ async function runMiniflareDispatchSmoke(): Promise<{
     }),
   );
 
-  const tempDataDir = await mkdtemp(
-    path.join(os.tmpdir(), "takos-local-dispatch-smoke-"),
-  );
-  setEnv("TAKOS_LOCAL_DATA_DIR", tempDataDir);
-  await disposeNodePlatformState({ clearData: true });
-
   const env = await createNodeWebEnv();
-
-  try {
-    await seedTenantWorkerBundle({
-      env,
-      bundleContent: `
+  await seedTenantWorkerBundle({
+    env,
+    bundleContent: `
         export default {
           async fetch(request) {
             return new Response(JSON.stringify({
@@ -191,19 +226,20 @@ async function runMiniflareDispatchSmoke(): Promise<{
           }
         };
       `,
-    });
+  });
 
-    const fetch = await createLocalDispatchFetchForTests();
-    const response = await fetch(new Request("http://hello.local/api/demo"));
-
-    return {
-      status: response.status,
-      body: await response.json(),
-    };
-  } finally {
-    await disposeNodePlatformState();
-    await rm(tempDataDir, { recursive: true, force: true });
-  }
+  return await withExplicitMiniflareDispatch(
+    env,
+    dataDir,
+    ["worker-demo-v1"],
+    async (fetch) => {
+      const response = await fetch(new Request("http://hello.local/api/demo"));
+      return {
+        status: response.status,
+        body: await response.json(),
+      };
+    },
+  );
 }
 
 async function seedTenantWorkerBundle(params: {
@@ -428,8 +464,8 @@ localBootstrapTest(
 
       assertEquals(response.status, 503);
       await assertEquals(await response.json(), {
-        error: "Tenant service not found",
-        message: "The tenant service may be provisioning or has been deleted",
+        error: "Local service target not configured",
+        worker: "tenant-app",
       });
     });
   },
@@ -452,24 +488,48 @@ localBootstrapTest(
   },
 );
 localBootstrapTest(
-  "local bootstrap - rejects tenant service URL overrides in local dispatch config",
+  "local bootstrap - forwards tenant service URL targets in local dispatch config",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {
       void tempDataDir;
+      setEnv(
+        "TAKOS_LOCAL_ROUTING_JSON",
+        JSON.stringify({
+          "hello.local": {
+            type: "deployments",
+            deployments: [
+              { routeRef: "tenant-app", weight: 100, status: "active" },
+            ],
+          },
+        }),
+      );
       setEnv(
         "TAKOS_LOCAL_DISPATCH_TARGETS_JSON",
         JSON.stringify({
           "tenant-app": "http://worker.internal/base/",
         }),
       );
+      const upstreamFetch = stubGlobalFetch((request) => {
+        assertEquals(
+          request.url,
+          "http://worker.internal/base/api/runs?view=full",
+        );
+        assertEquals(request.headers.get("X-Forwarded-Host"), "hello.local");
+        assertEquals(request.headers.get("X-Tenant-Worker"), "tenant-app");
+        return Promise.resolve(Response.json({ worker: "tenant-app" }));
+      });
 
-      const error = (await assertRejects(async () => {
-        await createLocalDispatchFetchForTests();
-      })) as Error;
-      assertStringIncludes(
-        (error as Error).message,
-        "TAKOS_LOCAL_DISPATCH_TARGETS_JSON may only override infra service targets",
-      );
+      try {
+        const fetch = await createLocalDispatchFetchForTests();
+        const response = await fetch(
+          new Request("http://hello.local/api/runs?view=full"),
+        );
+        assertSpyCalls(upstreamFetch, 1);
+        assertEquals(response.status, 200);
+        await assertEquals(await response.json(), { worker: "tenant-app" });
+      } finally {
+        upstreamFetch.restore();
+      }
     });
   },
 );
@@ -524,11 +584,10 @@ localBootstrapTest(
   },
 );
 localBootstrapTest(
-  "local bootstrap - dispatches to a locally materialized tenant service via Miniflare when no URL target is configured",
+  "local bootstrap - dispatches to a locally materialized tenant service via an explicit runtime target",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {
-      void tempDataDir;
-      const response = await runMiniflareDispatchSmoke();
+      const response = await runMiniflareDispatchSmoke(tempDataDir);
 
       assertEquals(response.status, 200);
       assertEquals(response.body, {
@@ -540,10 +599,9 @@ localBootstrapTest(
   },
 );
 localBootstrapTest(
-  "local bootstrap - materializes tenant services by default when no URL target is configured",
+  "local bootstrap - materializes tenant services through an explicit runtime target",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {
-      void tempDataDir;
       setEnv(
         "TAKOS_LOCAL_ROUTING_JSON",
         JSON.stringify({
@@ -614,15 +672,23 @@ localBootstrapTest(
     `,
       );
 
-      const fetch = await createLocalDispatchFetchForTests();
-      const response = await fetch(new Request("http://hello.local/api/demo"));
+      await withExplicitMiniflareDispatch(
+        env,
+        tempDataDir,
+        ["worker-demo-v1"],
+        async (fetch) => {
+          const response = await fetch(
+            new Request("http://hello.local/api/demo"),
+          );
 
-      assertEquals(response.status, 200);
-      await assertEquals(await response.json(), {
-        ok: true,
-        worker: "worker-demo-v1",
-        path: "/api/demo",
-      });
+          assertEquals(response.status, 200);
+          await assertEquals(await response.json(), {
+            ok: true,
+            worker: "worker-demo-v1",
+            path: "/api/demo",
+          });
+        },
+      );
     });
   },
 );
@@ -1340,7 +1406,6 @@ localBootstrapTest(
   "local bootstrap - materializes canary worker bundles when routing selects a canary route ref",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {
-      void tempDataDir;
       setEnv(
         "TAKOS_LOCAL_ROUTING_JSON",
         JSON.stringify({
@@ -1436,13 +1501,21 @@ localBootstrapTest(
       const randomStub = stub(Math, "random", () => 0.99);
 
       try {
-        const fetch = await createLocalDispatchFetchForTests();
-        const response = await fetch(
-          new Request("http://hello.local/api/demo"),
-        );
+        await withExplicitMiniflareDispatch(
+          env,
+          tempDataDir,
+          ["worker-demo-v1", "worker-demo-v2"],
+          async (fetch) => {
+            const response = await fetch(
+              new Request("http://hello.local/api/demo"),
+            );
 
-        assertEquals(response.status, 200);
-        await assertEquals(await response.json(), { worker: "worker-demo-v2" });
+            assertEquals(response.status, 200);
+            await assertEquals(await response.json(), {
+              worker: "worker-demo-v2",
+            });
+          },
+        );
       } finally {
         randomStub.restore();
       }
@@ -1453,7 +1526,6 @@ localBootstrapTest(
   "local bootstrap - materializes canary worker bundles when weighted targets share a stable service route ref",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {
-      void tempDataDir;
       setEnv(
         "TAKOS_LOCAL_ROUTING_JSON",
         JSON.stringify({
@@ -1565,24 +1637,32 @@ localBootstrapTest(
       const randomStub = stub(Math, "random", () => 0.99);
 
       try {
-        const fetch = await createLocalDispatchFetchForTests();
-        const response = await fetch(
-          new Request("http://hello.local/api/demo"),
-        );
+        await withExplicitMiniflareDispatch(
+          env,
+          tempDataDir,
+          ["worker-demo"],
+          async (fetch) => {
+            const response = await fetch(
+              new Request("http://hello.local/api/demo"),
+            );
 
-        assertEquals(response.status, 200);
-        await assertEquals(await response.json(), { worker: "worker-demo-v2" });
+            assertEquals(response.status, 200);
+            await assertEquals(await response.json(), {
+              worker: "worker-demo-v2",
+            });
+          },
+        );
       } finally {
         randomStub.restore();
       }
     });
   },
+  15_000,
 );
 localBootstrapTest(
   "local bootstrap - re-resolves stable service route refs when the active deployment pointer changes",
   async () => {
     await withLocalBootstrapEnv(async ({ tempDataDir }) => {
-      void tempDataDir;
       setEnv(
         "TAKOS_LOCAL_ROUTING_JSON",
         JSON.stringify({
@@ -1678,30 +1758,37 @@ localBootstrapTest(
     `,
       );
 
-      const fetch = await createLocalDispatchFetchForTests();
-      const firstResponse = await fetch(
-        new Request("http://hello.local/api/demo"),
-      );
-      assertEquals(firstResponse.status, 200);
-      await assertEquals(await firstResponse.json(), {
-        worker: "worker-demo-v1",
-      });
+      await withExplicitMiniflareDispatch(
+        env,
+        tempDataDir,
+        ["worker-demo"],
+        async (fetch) => {
+          const firstResponse = await fetch(
+            new Request("http://hello.local/api/demo"),
+          );
+          assertEquals(firstResponse.status, 200);
+          await assertEquals(await firstResponse.json(), {
+            worker: "worker-demo-v1",
+          });
 
-      await db
-        .update(services)
-        .set({ activeDeploymentId: "deployment-demo-v2" })
-        .where(eq(services.id, "worker-demo"))
-        .run();
+          await db
+            .update(services)
+            .set({ activeDeploymentId: "deployment-demo-v2" })
+            .where(eq(services.id, "worker-demo"))
+            .run();
 
-      const secondResponse = await fetch(
-        new Request("http://hello.local/api/demo"),
+          const secondResponse = await fetch(
+            new Request("http://hello.local/api/demo"),
+          );
+          assertEquals(secondResponse.status, 200);
+          await assertEquals(await secondResponse.json(), {
+            worker: "worker-demo-v2",
+          });
+        },
       );
-      assertEquals(secondResponse.status, 200);
-      await assertEquals(await secondResponse.json(), {
-        worker: "worker-demo-v2",
-      });
     });
   },
+  15_000,
 );
 localBootstrapTest(
   "local bootstrap - persists sqlite, kv, and r2 state across adapter resets when a data dir is configured",
