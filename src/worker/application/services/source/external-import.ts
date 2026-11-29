@@ -18,7 +18,10 @@ import {
   tags,
 } from "../../../infra/db/index.ts";
 import { and, eq } from "drizzle-orm";
-import { ConflictError } from "@takos/worker-platform-utils/errors";
+import {
+  BadRequestError,
+  ConflictError,
+} from "@takos/worker-platform-utils/errors";
 import { generateId } from "../../../shared/utils/index.ts";
 import { logError, logInfo } from "../../../shared/utils/logger.ts";
 import type {
@@ -33,11 +36,80 @@ import {
 import { indexCommit } from "../takos-git/index.ts";
 import { decodeCommit } from "../takos-git/local/core/object.ts";
 import type { UnpackedObject } from "../takos-git/local/core/pack-reader.ts";
-import {
-  inferRepoName,
-  normalizeGitUrl,
-  sanitizeImportName,
-} from "./external-import-utils.ts";
+
+/**
+ * Parse a Git HTTPS URL into its components.
+ *
+ * Supports formats:
+ *   - https://github.com/owner/repo.git
+ *   - https://github.com/owner/repo
+ *   - https://gitlab.example.com/group/subgroup/repo.git
+ */
+function parseGitUrl(
+  url: string,
+): { host: string; path: string; owner: string; repo: string } {
+  let normalized = url.trim();
+
+  // Remove trailing slashes and .git suffix for parsing
+  normalized = normalized.replace(/\/+$/, "");
+  const withoutGit = normalized.replace(/\.git$/, "");
+
+  let parsed: URL;
+  try {
+    parsed = new URL(withoutGit);
+  } catch {
+    throw new BadRequestError(`Invalid Git URL: ${url}`);
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new BadRequestError(
+      `Unsupported protocol: ${parsed.protocol} (only https:// is supported)`,
+    );
+  }
+
+  const pathParts = parsed.pathname.split("/").filter(Boolean);
+
+  if (pathParts.length < 2) {
+    throw new BadRequestError(
+      `Git URL must include owner and repository: ${url}`,
+    );
+  }
+
+  const repo = pathParts[pathParts.length - 1];
+  const owner = pathParts.slice(0, -1).join("/");
+
+  return {
+    host: parsed.host,
+    path: parsed.pathname,
+    owner,
+    repo,
+  };
+}
+
+/**
+ * Normalize a Git URL to ensure it ends with `.git`.
+ *
+ * Many servers accept both `/repo` and `/repo.git` but the smart HTTP
+ * protocol endpoints (`/info/refs`, `/git-upload-pack`) are typically
+ * mounted under the `.git` suffix.
+ */
+function normalizeGitUrl(url: string): string {
+  let normalized = url.trim().replace(/\/+$/, "");
+  if (!normalized.endsWith(".git")) {
+    normalized += ".git";
+  }
+  return normalized;
+}
+
+/** Sanitize a repository name for local use. */
+function sanitizeImportName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 100);
+}
 
 // ── Types ───────────────────────────────────────────────────────────
 
@@ -128,7 +200,9 @@ export async function importExternalRepository(
   input: ImportExternalRepoInput,
 ): Promise<ImportExternalRepoResult> {
   const gitUrl = normalizeGitUrl(input.url);
-  const localName = sanitizeImportName(input.name || inferRepoName(input.url));
+  const localName = sanitizeImportName(
+    input.name || parseGitUrl(input.url).repo,
+  );
 
   if (!localName) {
     throw new Error(
