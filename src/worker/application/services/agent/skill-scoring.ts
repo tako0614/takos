@@ -8,16 +8,16 @@
  * skill resolution and loading.
  */
 
-import type {
-  SkillCategory,
-  SkillExecutionContract,
+import {
+  cloneExecutionContract,
+  type SkillCategory,
+  type SkillContext,
+  type SkillResolutionContext,
+  type SkillSelection,
 } from "./skill-contracts.ts";
-import type {
-  SkillContext,
-  SkillResolutionContext,
-  SkillSelection,
-} from "./skill-resolution.ts";
 import { getDelegationPacketFromRunInput } from "./delegation.ts";
+
+export { cloneExecutionContract, DEFAULT_EXECUTION_CONTRACT } from "./skill-contracts.ts";
 
 // ── Constants ───────────────────────────────────────────────────────────
 
@@ -34,41 +34,6 @@ export const MESSAGE_RECENCY_WEIGHTS = [
 ];
 
 const MAX_SELECTED_SKILLS_PER_RUN = 8;
-
-export const DEFAULT_EXECUTION_CONTRACT: SkillExecutionContract = {
-  preferred_tools: [],
-  durable_output_hints: [],
-  output_modes: ["chat"],
-  required_mcp_servers: [],
-  template_ids: [],
-};
-
-// ── Internal helpers ────────────────────────────────────────────────────
-
-export function cloneExecutionContract(
-  contract?: Partial<SkillExecutionContract> | null,
-): SkillExecutionContract {
-  return {
-    preferred_tools: [
-      ...(contract?.preferred_tools ??
-        DEFAULT_EXECUTION_CONTRACT.preferred_tools),
-    ],
-    durable_output_hints: [
-      ...(contract?.durable_output_hints ??
-        DEFAULT_EXECUTION_CONTRACT.durable_output_hints),
-    ],
-    output_modes: [
-      ...(contract?.output_modes ?? DEFAULT_EXECUTION_CONTRACT.output_modes),
-    ],
-    required_mcp_servers: [
-      ...(contract?.required_mcp_servers ??
-        DEFAULT_EXECUTION_CONTRACT.required_mcp_servers),
-    ],
-    template_ids: [
-      ...(contract?.template_ids ?? DEFAULT_EXECUTION_CONTRACT.template_ids),
-    ],
-  };
-}
 
 // ── Tokenization ────────────────────────────────────────────────────────
 
