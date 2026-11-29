@@ -7,6 +7,7 @@ import { logError, logWarn } from "../../shared/utils/logger.ts";
 import {
   completeRunAtomically,
   type CompleteRunMessage,
+  type CompleteRunResult,
   type CompleteRunStatus,
 } from "../../application/services/agent/complete-run.ts";
 import { dispatchTerminalIndexOutbox } from "../../application/services/run-notifier/index-outbox.ts";
@@ -220,6 +221,105 @@ export function parseCompleteRunMessages(
   return pendingToolCallIds.size === 0 ? messages : null;
 }
 
+/** Run ordered effects only after the terminal SQL transaction commits. */
+async function runCommittedCompletionFollowUps(input: {
+  env: Env;
+  runId: string;
+  status: CompleteRunStatus;
+  messages: CompleteRunMessage[];
+  terminalPayload: Record<string, unknown>;
+  terminalCheckpoint: string | null;
+  completionKey: string;
+  eventId: number | null;
+}): Promise<void> {
+  const {
+    env,
+    runId,
+    status,
+    messages,
+    terminalPayload,
+    terminalCheckpoint,
+    completionKey,
+    eventId,
+  } = input;
+  const committedCheckpointKey = engineCheckpointR2KeyFromStored(
+    terminalCheckpoint,
+  );
+  if (env.TAKOS_OFFLOAD && committedCheckpointKey) {
+    await env.TAKOS_OFFLOAD.delete(committedCheckpointKey).catch(
+      (checkpointCleanupError) => {
+        logWarn("Committed engine checkpoint cleanup failed", {
+          module: "executor-host",
+          runId,
+          error: String(checkpointCleanupError),
+        });
+      },
+    );
+  }
+
+  // Commit first. A notifier failure cannot roll back or split transcript,
+  // outcome, usage, and terminal replay evidence.
+  try {
+    const stub = getRunNotifierStub(env, runId);
+    for (const [index, message] of messages.entries()) {
+      if (message.role !== "assistant" || !message.content) continue;
+      await stub.fetch(
+        buildRunNotifierEmitRequest({
+          ...buildRunNotifierEmitPayload(
+            runId,
+            "message",
+            { content: message.content },
+            null,
+          ),
+          dedup_key: `run:${runId}:completion:${completionKey}:message:${index}`,
+        }),
+      );
+    }
+    await stub.fetch(
+      buildRunNotifierEmitRequest({
+        ...buildRunNotifierEmitPayload(
+          runId,
+          status === "failed" ? "error" : status,
+          terminalPayload,
+          eventId,
+        ),
+        dedup_key: `run:${runId}:completion:${completionKey}:terminal-status:${status}`,
+      }),
+    );
+  } catch (notifyError) {
+    logWarn("Complete-run notifier emit failed", {
+      module: "executor-host",
+      runId,
+      error: String(notifyError),
+    });
+  }
+
+  try {
+    await dispatchRunNotificationOutbox(env, { completionKey });
+  } catch (notificationError) {
+    logWarn("Complete-run user notification failed", {
+      module: "executor-host",
+      runId,
+      error: String(notificationError),
+    });
+  }
+
+  // The transaction already made these jobs durable. Flush only after the
+  // best-effort notifier writes so the indexer normally observes the full
+  // tool/message event stream. Runner cron still recovers queued or
+  // crash-left rows, and the indexer merges SQL terminal evidence when the
+  // notifier could not persist an offload segment.
+  try {
+    await dispatchTerminalIndexOutbox(env, { completionKey });
+  } catch (indexError) {
+    logWarn("Complete-run index outbox flush failed", {
+      module: "executor-host",
+      runId,
+      error: String(indexError),
+    });
+  }
+}
+
 /**
  * Commit the product-owned transcript and terminal run ledger as one
  * lease-fenced DB operation. The notifier is deliberately post-commit and
@@ -327,8 +427,9 @@ export async function handleCompleteRun(
     terminalRun?.sessionId ?? null,
   );
 
+  let result: CompleteRunResult;
   try {
-    const result = await completeRunAtomically(
+    result = await completeRunAtomically(
       env.DB,
       {
         runId,
@@ -350,93 +451,33 @@ export async function handleCompleteRun(
     if (!result.committed) {
       return err("Lease lost", 409);
     }
-    const committedCheckpointKey = engineCheckpointR2KeyFromStored(
-      terminalRun.engineCheckpoint,
-    );
-    if (env.TAKOS_OFFLOAD && committedCheckpointKey) {
-      await env.TAKOS_OFFLOAD.delete(committedCheckpointKey).catch(
-        (checkpointCleanupError) => {
-          logWarn("Committed engine checkpoint cleanup failed", {
-            module: "executor-host",
-            runId,
-            error: String(checkpointCleanupError),
-          });
-        },
-      );
-    }
+  } catch (error) {
+    logError("Complete-run atomic commit failed", error, {
+      module: "executor-host",
+      runId,
+    });
+    const classified = classifyProxyError(error);
+    return err(classified.message, classified.status);
+  }
 
-    // Commit first. A notifier failure cannot roll back or split transcript,
-    // outcome, usage, and terminal replay evidence.
-    try {
-      const stub = getRunNotifierStub(env, runId);
-      for (const [index, message] of messages.entries()) {
-        if (message.role !== "assistant" || !message.content) continue;
-        await stub.fetch(
-          buildRunNotifierEmitRequest({
-            ...buildRunNotifierEmitPayload(
-              runId,
-              "message",
-              { content: message.content },
-              null,
-            ),
-            dedup_key: `run:${runId}:completion:${result.completionKey}:message:${index}`,
-          }),
-        );
-      }
-      await stub.fetch(
-        buildRunNotifierEmitRequest({
-          ...buildRunNotifierEmitPayload(
-            runId,
-            status === "failed" ? "error" : status,
-            terminalPayload,
-            result.eventId,
-          ),
-          dedup_key: `run:${runId}:completion:${result.completionKey}:terminal-status:${status}`,
-        }),
-      );
-    } catch (notifyError) {
-      logWarn("Complete-run notifier emit failed", {
-        module: "executor-host",
-        runId,
-        error: String(notifyError),
-      });
-    }
-
-    try {
-      await dispatchRunNotificationOutbox(env, {
-        completionKey: result.completionKey,
-      });
-    } catch (notificationError) {
-      logWarn("Complete-run user notification failed", {
-        module: "executor-host",
-        runId,
-        error: String(notificationError),
-      });
-    }
-
-    // The transaction already made these jobs durable. Flush only after the
-    // best-effort notifier writes so the indexer normally observes the full
-    // tool/message event stream. Runner cron still recovers queued or
-    // crash-left rows, and the indexer merges SQL terminal evidence when the
-    // notifier could not persist an offload segment.
-    try {
-      await dispatchTerminalIndexOutbox(env, {
-        completionKey: result.completionKey,
-      });
-    } catch (indexError) {
-      logWarn("Complete-run index outbox flush failed", {
-        module: "executor-host",
-        runId,
-        error: String(indexError),
-      });
-    }
+  try {
+    await runCommittedCompletionFollowUps({
+      env,
+      runId,
+      status,
+      messages,
+      terminalPayload,
+      terminalCheckpoint: terminalRun.engineCheckpoint,
+      completionKey: result.completionKey,
+      eventId: result.eventId,
+    });
     return ok({
       success: true,
       committed: true,
       idempotent: result.idempotent,
     });
   } catch (error) {
-    logError("Complete-run atomic commit failed", error, {
+    logError("Complete-run post-commit follow-up failed", error, {
       module: "executor-host",
       runId,
     });
