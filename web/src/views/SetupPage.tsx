@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.ts";
 import { useI18n } from "../store/i18n.ts";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 
 interface SetupPageProps {
   onComplete: () => void;
@@ -21,7 +21,7 @@ export function SetupPage(props: SetupPageProps) {
 
     setSubmitting(true);
     try {
-      const res = await rpc.setup.complete.$post();
+      const res = await exactRpc.setup.complete.$post();
       await rpcJson(res);
       props.onComplete();
     } catch (err) {
