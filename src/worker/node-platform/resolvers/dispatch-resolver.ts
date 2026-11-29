@@ -2,7 +2,7 @@
  * Dispatch env helpers — service registry, forwarding targets, tenant workload runtime.
  */
 import { optionalEnv } from "./env-utils.ts";
-import type { DispatchEnv } from "../../dispatch.ts";
+import type { DispatchEnv } from "../../dispatch-core.ts";
 import type { ServiceBindingFetcher } from "../../shared/types/bindings.ts";
 import {
   createFetcherRegistry,

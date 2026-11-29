@@ -10,6 +10,7 @@ import {
   assertStringIncludes,
 } from "@takos/test/assert";
 import { parse as parseYaml } from "yaml";
+import dispatchDefault, { dispatchWorker } from "../../dispatch.ts";
 
 const controlRoot = import.meta.dirname!;
 const takosRoot = path.resolve(controlRoot, "../../../..");
@@ -23,6 +24,41 @@ function read(relativePath: string, root = appRoot): Promise<string> {
 function assertSourceMatches(source: string, pattern: RegExp): void {
   assert(pattern.test(source), `Expected source to match ${pattern}`);
 }
+
+test("local Dispatch uses the neutral factory while the Workers facade keeps its default export", async () => {
+  const runtime = await read("local-platform/runtime.ts", sourcePackageRoot);
+  const core = await read("dispatch-core.ts", sourcePackageRoot);
+  const facade = await read("dispatch.ts", sourcePackageRoot);
+  const workersAdapter = await read(
+    "platform/adapters/workers.ts",
+    sourcePackageRoot,
+  );
+
+  assertStringIncludes(runtime, 'import("../dispatch-core.ts")');
+  assert(!runtime.includes('import("../dispatch.ts")'));
+  assert(!core.includes("platform/adapters/workers.ts"));
+  assertStringIncludes(
+    facade,
+    'import { buildWorkersDispatchPlatform } from "./platform/adapters/workers.ts"',
+  );
+  assertStringIncludes(
+    workersAdapter,
+    'import type { DispatchEnv } from "../../dispatch-core.ts"',
+  );
+  assertEquals(dispatchDefault, dispatchWorker);
+
+  const health = await dispatchWorker.fetch(
+    new Request("https://tenant.local/health"),
+    {
+      ADMIN_DOMAIN: "admin.local",
+      DISPATCHER: { get: () => ({ fetch: async () => new Response() }) },
+      ROUTING_STORE: {},
+    } as never,
+    {} as never,
+  );
+  assertEquals(health.status, 200);
+  assertEquals(await health.json(), { status: "ok", service: "takos-dispatch" });
+});
 
 test("local public runtime contract - keeps bootstrap and local runtime exports free of loader registration and shim imports", async () => {
   const sourceRuntime = await read(

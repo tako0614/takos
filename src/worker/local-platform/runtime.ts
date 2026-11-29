@@ -45,7 +45,7 @@ export async function createLocalWebFetchForTests(): Promise<LocalFetch> {
 
 export async function createLocalDispatchFetchForTests(): Promise<LocalFetch> {
   const env = await loadLocalDispatchEnv();
-  const { createDispatchWorker } = await import("../dispatch.ts");
+  const { createDispatchWorker } = await import("../dispatch-core.ts");
   const dispatchWorker = createDispatchWorker(buildNodeDispatchPlatform);
   return (request, executionContext = createLocalExecutionContext()) =>
     dispatchWorker.fetch(request, env, executionContext);
