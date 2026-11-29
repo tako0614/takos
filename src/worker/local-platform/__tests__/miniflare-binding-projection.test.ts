@@ -1,5 +1,9 @@
 import { test } from "bun:test";
-import { assertEquals } from "@takos/test/assert";
+import {
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@takos/test/assert";
 import type { WorkerBinding } from "../../application/services/wfp/index.ts";
 import { projectMiniflareBindings } from "../miniflare-binding-projection.ts";
 import type { DeploymentRuntimeRecord } from "../miniflare-bindings.ts";
@@ -36,6 +40,7 @@ test("binding projection keeps persisted options and defers service target choic
   ];
 
   const projection = await projectMiniflareBindings({
+    disposableBindings: [],
     bindingsSnapshot,
     envVars: { LABEL: "env", UNTOUCHED: "kept" },
     deployment,
@@ -79,4 +84,33 @@ test("binding projection keeps persisted options and defers service target choic
   serviceTargets["peer-service"] = "http://external.local";
   assertEquals(await (await service(request)).text(), "external");
   assertEquals(calls, ["registry:peer-service", "external:peer-service"]);
+});
+
+test("binding projection registers an owned analytics binding before a later projection error", async () => {
+  const disposableBindings: Array<{ dispose(): void }> = [];
+  try {
+    const error = await assertRejects(() =>
+      projectMiniflareBindings({
+        disposableBindings,
+        bindingsSnapshot: [
+          { type: "analytics_engine", name: "EVENTS", dataset: "events" },
+          { type: "vectorize", name: "INDEX", index_name: "index" },
+        ],
+        envVars: {},
+        deployment,
+        options: { db: {} as never },
+        workerPersistRoot: false,
+        resolveExternalFetcher: () => ({
+          fetch: async () => new Response("external"),
+        }),
+        getRegistryFetcher: () => ({
+          fetch: async () => new Response("registry"),
+        }),
+      })
+    );
+    assertStringIncludes((error as Error).message, "requires PostgreSQL");
+    assertEquals(disposableBindings.length, 1);
+  } finally {
+    for (const binding of disposableBindings) binding.dispose();
+  }
 });
