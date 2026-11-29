@@ -32,6 +32,10 @@ type ApiRouteQuery<Query> = {
   query: Query;
 };
 
+type ApiRouteNoBody = {
+  json?: never;
+};
+
 export interface PrivacyAccessSummaryResponse {
   version: string;
   subject: {
@@ -182,7 +186,10 @@ type PaginationQuery = {
   offset?: string;
 };
 
-type ApiRouteSchema = {
+type KnownApiRouteSchema = {
+  "/setup/complete": {
+    $post: JsonEndpoint<ApiRouteNoBody, { success: true }>;
+  };
   "/me/privacy": {
     $get: JsonEndpoint<Record<string, never>, PrivacyAccessSummaryResponse>;
   };
@@ -231,7 +238,9 @@ type ApiRouteSchema = {
       PublicStoreFeedResponse
     >;
   };
-} & {
+};
+
+type ApiRouteSchema = KnownApiRouteSchema & {
   [path: string]: {
     [method: `$${Lowercase<string>}`]: LooseEndpoint;
   };
@@ -241,3 +250,11 @@ type ApiRouteSchema = {
 // are typed above; the index signature keeps route families available to
 // hono/client while ownership continues to narrow.
 export type ApiRoutes = Hono<{ Variables: ApiVariables }, ApiRouteSchema, "/">;
+
+// ExactApiRoutes exposes only routes with confirmed request/response contracts.
+// It is a separate client view so ApiRoutes keeps its compatibility fallback.
+export type ExactApiRoutes = Hono<
+  { Variables: ApiVariables },
+  KnownApiRouteSchema,
+  "/"
+>;

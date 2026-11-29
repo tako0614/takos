@@ -1,6 +1,6 @@
 import { hc } from "hono/client";
 import type { ClientResponse } from "hono/client";
-import type { ApiRoutes } from "takos-api-contract/rpc-types";
+import type { ExactApiRoutes } from "takos-api-contract/rpc-types";
 import { getTranslation, type TranslationKey } from "../i18n.ts";
 import { detectLanguage } from "./locale.ts";
 import { withTimeout } from "./withTimeout.ts";
@@ -26,7 +26,11 @@ type ProductRpcNode = RpcMethod & {
   readonly [segment: string]: ProductRpcNode;
 };
 
-export const rpc = hc<ApiRoutes>("/api") as unknown as ProductRpcNode;
+/** The single Hono proxy with only confirmed routes in its typed view. */
+export const exactRpc = hc<ExactApiRoutes>("/api");
+
+/** Compatibility view for product-local routes that lack an exact contract. */
+export const rpc = exactRpc as unknown as ProductRpcNode;
 const DEFAULT_API_TIMEOUT_MS = 15000;
 
 function fallbackMessage(key: TranslationKey): string {

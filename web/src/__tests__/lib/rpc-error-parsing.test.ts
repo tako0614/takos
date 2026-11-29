@@ -1,4 +1,4 @@
-import { apiJson, rpcJson } from "../../lib/rpc.ts";
+import { apiJson, exactRpc, rpc, rpcJson } from "../../lib/rpc.ts";
 import { deepStrictEqual as assertEquals, ok as assertOk } from "node:assert/strict";
 import { test } from "bun:test";
 
@@ -84,6 +84,11 @@ test("rpcJson - returns parsed JSON on 2xx", async () => {
   const res = makeResponse({ hello: "world" }, 200);
   const data = await rpcJson<{ hello: string }>(res);
   assertEquals(data.hello, "world");
+});
+
+test("exactRpc is the existing runtime RPC proxy", () => {
+  assertEquals(exactRpc, rpc);
+  assertEquals(exactRpc.setup.complete.$path(), "/setup/complete");
 });
 
 test("apiJson - fetches JSON with an Accept header", async () => {
