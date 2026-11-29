@@ -1,25 +1,19 @@
 import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
+import type {
+  ThreadShareMode,
+  ThreadShareRecord,
+} from "../../../shared/types/thread-shares.ts";
 import { BadRequestError } from "@takos/worker-platform-utils/errors";
 import { base64UrlEncode } from "../../../shared/utils/index.ts";
 import { hashPassword, verifyPassword } from "../identity/auth-utils.ts";
 import { getDb, threadShares } from "../../../infra/db/index.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
-export type ThreadShareMode = "public" | "password";
-
-export type ThreadShareRecord = {
-  id: string;
-  thread_id: string;
-  space_id: string;
-  created_by: string | null;
-  token: string;
-  mode: ThreadShareMode;
-  expires_at: string | null;
-  revoked_at: string | null;
-  last_accessed_at: string | null;
-  created_at: string;
-};
+export type {
+  ThreadShareMode,
+  ThreadShareRecord,
+} from "../../../shared/types/thread-shares.ts";
 
 export const threadShareDeps = {
   getDb,
