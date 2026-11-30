@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createRoot } from "solid-js";
-import { useSpaceStorage } from "../../hooks/useSpaceStorage.ts";
+import { useSpaceStorage } from "../../views/storage/hooks/useSpaceStorage.ts";
 
 if (Bun.env.TAKOS_STORAGE_READ_TEST_CLIENT !== "1") {
   test("storage list ownership uses the actual browser hook and HTTP body", async () => {

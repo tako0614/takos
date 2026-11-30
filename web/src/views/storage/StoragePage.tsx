@@ -1,12 +1,12 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { useI18n } from "../../store/i18n.ts";
-import { useSpaceStorage } from "../../hooks/useSpaceStorage.ts";
+import { useSpaceStorage } from "./hooks/useSpaceStorage.ts";
 import { Icons } from "../../lib/Icons.tsx";
 import type { Space, StorageFile } from "../../types/index.ts";
 import type { ContextMenuState, FileHandler } from "./storageUtils.tsx";
-import { useStorageBulkOperations } from "../../hooks/useStorageBulkOperations.ts";
+import { useStorageBulkOperations } from "./hooks/useStorageBulkOperations.ts";
 import { useFileUpload } from "../../hooks/useFileUpload.ts";
-import { useStorageActions } from "../../hooks/useStorageActions.ts";
+import { useStorageActions } from "./hooks/useStorageActions.ts";
 import { StorageToolbar } from "./StorageToolbar.tsx";
 import { StorageBreadcrumbs } from "./StorageBreadcrumbs.tsx";
 import { StorageFileTable } from "./StorageFileTable.tsx";

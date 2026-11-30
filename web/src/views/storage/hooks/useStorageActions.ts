@@ -1,11 +1,11 @@
 import { createSignal, onCleanup } from "solid-js";
 import type { Setter } from "solid-js";
-import type { RpcResponse } from "../lib/rpc.ts";
-import { useI18n } from "../store/i18n.ts";
-import { useToast } from "../store/toast.ts";
-import { useConfirmDialog } from "../store/confirm-dialog.ts";
-import type { StorageFile } from "../types/index.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
+import type { RpcResponse } from "../../../lib/rpc.ts";
+import { useI18n } from "../../../store/i18n.ts";
+import { useToast } from "../../../store/toast.ts";
+import { useConfirmDialog } from "../../../store/confirm-dialog.ts";
+import type { StorageFile } from "../../../types/index.ts";
+import { createLatestRequest } from "../../../lib/createLatestRequest.ts";
 
 interface UseStorageActionsParams {
   getDownloadUrl: (fileId: string, isCurrentOperation?: () => boolean) => Promise<string | null>;
