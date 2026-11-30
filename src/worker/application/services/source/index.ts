@@ -9,4 +9,3 @@ export * from "./search.ts";
 export * from "./skills.ts";
 export * from "./fork.ts";
 export * from "./external-import.ts";
-export * from "./space-storage.ts";

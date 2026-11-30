@@ -1,8 +1,8 @@
 {
   "note": "Declared lint debt. `bun run check:lint` runs oxlint over src, web/src, scripts and website/src and refuses any finding that is not counted here. Counts are a countdown: they may only be lowered, and an entry that reaches zero must be deleted. Rule selection lives in .oxlintrc.json.",
   "totals": {
-    "files": 54,
-    "diagnostics": 102
+    "files": 53,
+    "diagnostics": 99
   },
   "files": {
     "scripts/build-worker-release-artifact.ts": 1,
@@ -22,7 +22,6 @@
     "src/worker/application/services/platform/mcp/registry-sources.ts": 1,
     "src/worker/application/services/source/__tests__/featured-app-catalog.test.ts": 1,
     "src/worker/application/services/source/__tests__/skills.test.ts": 1,
-    "src/worker/application/services/source/space-storage-shared.ts": 3,
     "src/worker/application/services/source/takosumi-workload-services.ts": 1,
     "src/worker/application/services/source/tcs-store-client.ts": 1,
     "src/worker/application/services/takos-git/local/core/pack-reader.ts": 1,

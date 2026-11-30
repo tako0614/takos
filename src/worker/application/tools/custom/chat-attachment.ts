@@ -3,7 +3,7 @@ import { getDb, messages, threads } from "../../../infra/db/index.ts";
 import {
   getStorageItem,
   readFileContent,
-} from "../../services/source/space-storage.ts";
+} from "../../services/space-storage/index.ts";
 import { parseMessageAttachmentRefs } from "../../services/agent/message-attachments.ts";
 import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
 import { defineTools } from "./define-tools.ts";

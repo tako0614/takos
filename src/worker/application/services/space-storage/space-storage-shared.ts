@@ -1,10 +1,9 @@
-import { deleteEnv, envObject, getEnv, setEnv } from "@takos/worker-platform-utils/runtime-env";
+import { getEnv } from "@takos/worker-platform-utils/runtime-env";
 import type { SpaceStorageFileType } from "../../../shared/types/index.ts";
 import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
-import type { accountStorageFiles } from "../../../infra/db/index.ts";
+import { type accountStorageFiles, resolveDb } from "../../../infra/db/index.ts";
 import type { Database, SqlDatabaseLike } from "../../../infra/db/index.ts";
 import { textDate } from "../../../shared/utils/db-guards.ts";
-import { sourceServiceDeps } from "./deps.ts";
 import { type TtlSeconds, ttlSeconds } from "@takos/worker-platform-utils/ttl";
 
 export type StorageFileRow = SelectOf<typeof accountStorageFiles>;
@@ -112,7 +111,7 @@ export class StorageError extends Error {
 }
 
 export function getStorageDb(d1: SqlDatabaseLike): Database {
-  return sourceServiceDeps.getDb(d1);
+  return resolveDb(d1);
 }
 
 export function toApiResponse(file: StorageFileRow): StorageFileResponse {

@@ -13,7 +13,7 @@ import {
   MAX_ZIP_ENTRIES,
   readFileContent,
   writeFileContent,
-} from "../../../application/services/source/space-storage.ts";
+} from "../../../application/services/space-storage/index.ts";
 import { createZipStream } from "../../../shared/utils/zip-stream.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { and, asc, eq, sql } from "drizzle-orm";

@@ -11,7 +11,7 @@ import {
   createFileRecord,
   createFolder,
   uploadPendingFileContent,
-} from "../../../services/source/space-storage.ts";
+} from "../../../services/space-storage/index.ts";
 import {
   createMessage,
   createThread,
