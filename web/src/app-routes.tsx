@@ -10,9 +10,10 @@ import {
 import { useAuth } from "./hooks/useAuth.tsx";
 import { getSpaceIdentifier } from "./lib/spaces.ts";
 import { useNavigation } from "./store/navigation.ts";
+import { useThreadList } from "./store/thread-list-context.tsx";
 import { useI18n } from "./store/i18n.ts";
 import { buildStorageNavigationState } from "./views/storage/storage-page-state.ts";
-import type { RouteState, Thread, UserSettings } from "./types/index.ts";
+import type { RouteState, UserSettings } from "./types/index.ts";
 import { SetupPage } from "./views/SetupPage.tsx";
 import { isHomeEntryPath } from "./lib/home-entry-path.ts";
 import { useDocumentTitle } from "./hooks/useDocumentTitle.ts";
@@ -187,6 +188,7 @@ function StoreRoute() {
 function ChatRoute() {
   const auth = useAuth();
   const navigation = useNavigation();
+  const threads = useThreadList();
   const { t } = useI18n();
   const route = createMemo(() => navigation.route);
   useDocumentTitle(() => t("chat"));
@@ -234,18 +236,8 @@ function ChatRoute() {
                 navigation.navigateToChat(spaceId, threadId);
               }
             }}
-            onUpdateThread={(threadId: string, updates: Partial<Thread>) => {
-              navigation.setThreadsBySpace((previous) => {
-                const next: Record<string, Thread[]> = {};
-                for (const key of Object.keys(previous)) {
-                  next[key] = previous[key].map((thread) =>
-                    thread.id === threadId ? { ...thread, ...updates } : thread,
-                  );
-                }
-                return next;
-              });
-            }}
-            onNewThreadCreated={navigation.handleNewThreadCreated}
+            onThreadTitleChanged={threads.recordTitle}
+            onNewThreadCreated={threads.recordCreated}
           />
         </RouteSurface>
       </Match>

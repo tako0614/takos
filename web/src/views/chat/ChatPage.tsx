@@ -30,7 +30,7 @@ interface ChatPageProps {
   initialMessageId?: string;
   onSpaceChange?: (spaceId: string) => void;
   onThreadChange?: (threadId: string | undefined) => void;
-  onUpdateThread?: (threadId: string, updates: Partial<Thread>) => void;
+  onThreadTitleChanged?: (threadId: string, title: string) => void;
   onNewThreadCreated?: (spaceId: string, thread: Thread) => void;
 }
 
@@ -324,7 +324,7 @@ export function ChatPage(props: ChatPageProps) {
                 setSelectedThread((prev) => prev ? { ...prev, title } : prev);
                 const thread = selectedThread();
                 if (thread) {
-                  props.onUpdateThread?.(thread.id, { title });
+                  props.onThreadTitleChanged?.(thread.id, title);
                 }
               }}
             />

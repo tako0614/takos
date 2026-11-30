@@ -10,6 +10,7 @@ import type { Space } from "./types/index.ts";
 import { AuthProvider, useAuth } from "./hooks/useAuth.tsx";
 import { ModalProvider, useModals } from "./store/modal.tsx";
 import { NavigationProvider, useNavigation } from "./store/navigation.ts";
+import { ThreadListProvider } from "./store/thread-list-context.tsx";
 import { useI18n } from "./store/i18n.ts";
 import { ChatSendRecoveryProvider } from "./hooks/chat-send-recovery.tsx";
 
@@ -77,9 +78,11 @@ function App(props: { children?: JSX.Element }) {
   return (
     <AuthProvider>
       <ModalProvider>
-        <NavigationProvider>
-          <AppShell>{props.children}</AppShell>
-        </NavigationProvider>
+        <ThreadListProvider>
+          <NavigationProvider>
+            <AppShell>{props.children}</AppShell>
+          </NavigationProvider>
+        </ThreadListProvider>
       </ModalProvider>
     </AuthProvider>
   );
