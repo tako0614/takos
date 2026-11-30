@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Env } from "../../../shared/types/index.ts";
-import type { ApiVariables } from "../api.ts";
+import type { ApiVariables } from "../../middleware/api-context.ts";
 
 import spacesBase from "./routes.ts";
 import spacesStorage from "./storage.ts";

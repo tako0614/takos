@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
-import type { Env, User } from "../../shared/types/index.ts";
+import type { Env } from "../../shared/types/index.ts";
 import type { ApiBearerScopeName } from "../../shared/types/api-scopes.ts";
+import type { ApiVariables } from "../middleware/api-context.ts";
 import { validateContentType } from "../middleware/content-type.ts";
 import {
   generalApiBodyLimit,
@@ -32,12 +33,8 @@ import {
   isTakosumiAccountsBearerCandidate,
 } from "../middleware/bearer-token-classification.ts";
 import { requireAnyAuth } from "../middleware/oauth-auth.ts";
-import type { AccountsBearerAuthContext } from "../middleware/accounts-bearer.ts";
-// Local type to mirror app Variables
-export type ApiVariables = {
-  user?: User;
-  accounts_bearer?: AccountsBearerAuthContext;
-};
+
+export type { ApiVariables } from "../middleware/api-context.ts";
 
 type ApiAuthMiddleware = MiddlewareHandler<{
   Bindings: Env;
