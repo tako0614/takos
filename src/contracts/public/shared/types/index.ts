@@ -1,10 +1,11 @@
 // Public DTO contract surface consumed by the web SPA via the
 // `takos-api-contract/shared/types` alias.
 //
-// This barrel re-exports the DTO subset the browser SPA uses. Run DTOs live
-// in ../run-types.ts. The other DTOs are forwarded from Worker modules.
-// Add a symbol below only when the SPA needs it. Bindings, environment and
-// other internal runtime types belong in the Worker.
+// This barrel re-exports the DTO subset the browser SPA uses. Run, User and
+// Workspace DTOs live in adjacent shared contract modules. The remaining
+// DTOs are forwarded from Worker modules. Add a symbol below only when the
+// SPA needs it. Bindings, environment and other internal runtime types belong
+// in the Worker.
 
 export type {
   AgentTaskBase,
@@ -14,7 +15,7 @@ export type {
   AgentTaskStatus,
 } from "../../../../worker/shared/types/agent-tasks.ts";
 
-export type { User } from "../../../../worker/shared/types/identity.ts";
+export type { User } from "../user-types.ts";
 
 export type {
   Memory,
@@ -26,13 +27,13 @@ export type {
   ToolExecution,
 } from "../run-types.ts";
 
-export type { Space } from "../../../../worker/shared/types/spaces.ts";
+export type { Space } from "../workspace-types.ts";
 export {
   MAX_WORKSPACE_DESCRIPTION_CHARACTERS,
   MAX_WORKSPACE_ID_CHARACTERS,
   MAX_WORKSPACE_NAME_CHARACTERS,
   MAX_WORKSPACE_SLUG_CHARACTERS,
-} from "../../../../worker/shared/types/spaces.ts";
+} from "../workspace-types.ts";
 
 export type {
   SpaceStorageFile,

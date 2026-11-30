@@ -41,10 +41,13 @@ test("the public type barrel exports no Workspace membership vocabulary", async 
     `${import.meta.dir}/shared/types/index.ts`,
   ).text();
   const workspaceTypes = await Bun.file(
+    `${import.meta.dir}/shared/workspace-types.ts`,
+  ).text();
+  const legacyWorkspaceTypes = await Bun.file(
     `${import.meta.dir}/../../worker/shared/types/spaces.ts`,
   ).text();
 
-  expect(`${publicBarrel}\n${workspaceTypes}`).not.toMatch(
+  expect(`${publicBarrel}\n${workspaceTypes}\n${legacyWorkspaceTypes}`).not.toMatch(
     /\b(?:SpaceKind|SpaceRole|SpaceMembership)\b/,
   );
 });
