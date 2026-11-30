@@ -7,7 +7,7 @@
  * module provides the web / dispatch fetch factories that the single-worker
  * entrypoint and the bootstrap tests build on.
  *
- *   runtime-types.ts  – shared types and constants
+ *   runtime-types.ts  – local fetch types
  */
 
 import { loadLocalDispatchEnv, loadLocalWebEnv } from "./load-adapter.ts";
@@ -18,7 +18,7 @@ import {
 } from "../platform/adapters/node.ts";
 
 // Re-export constants and types so existing consumers keep working.
-export { DEFAULT_LOCAL_PORTS } from "./runtime-types.ts";
+export { DEFAULT_LOCAL_PORTS } from "../node-platform/local-defaults.ts";
 export type { LocalFetch } from "./runtime-types.ts";
 
 import type { LocalFetch } from "./runtime-types.ts";

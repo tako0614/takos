@@ -4,7 +4,7 @@ import type {
   ObjectStoreBinding,
   SqlDatabaseBinding,
 } from "../shared/types/bindings.ts";
-import type { ServiceTargetMap } from "./url-registry.ts";
+import type { ServiceTargetMap } from "../platform-utils/service-forwarding.ts";
 
 export type TenantWorkerScheduledOptions = {
   scheduledTime?: Date;

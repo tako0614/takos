@@ -8,7 +8,7 @@ import {
   createFetcherRegistry,
   parseServiceTargetMap,
   type ServiceTargetMap,
-} from "../../local-platform/url-registry.ts";
+} from "../../platform-utils/service-forwarding.ts";
 
 export function createExternalRuntimeServiceRegistry(
   forwardTargets: ServiceTargetMap,
