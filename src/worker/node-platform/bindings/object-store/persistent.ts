@@ -8,12 +8,14 @@
 
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
-import type { ObjectStoreObjectBody } from "../shared/types/bindings.ts";
-import type {
-  LocalObjectStoreBinding,
-  LocalObjectStoreMultipartUpload,
-} from "./in-memory-r2.ts";
-import { readJsonFile, writeJsonFile } from "./persistent-shared.ts";
+import type { ObjectStoreObjectBody } from "../../../shared/types/bindings.ts";
+import {
+  normalizeHttpMetadata,
+  toBuffer,
+  type LocalObjectStoreBinding,
+  type LocalObjectStoreMultipartUpload,
+} from "./shared.ts";
+import { readJsonFile, writeJsonFile } from "../json-state.ts";
 
 type BucketRecord = {
   key: string;
@@ -63,16 +65,6 @@ function decodeBase64(value: string): ArrayBuffer {
   ) as ArrayBuffer;
 }
 
-function normalizeHttpMetadata(
-  metadata?: Record<string, string> | Headers,
-): Record<string, string> {
-  if (!metadata) return {};
-  if (metadata instanceof Headers) {
-    return Object.fromEntries(metadata.entries());
-  }
-  return { ...metadata };
-}
-
 function isBucketState(
   raw: BucketState | LegacyBucketState,
 ): raw is BucketState {
@@ -116,22 +108,6 @@ function normalizeBucketState(
 function toPartEtag(bytes: ArrayBuffer): string {
   const digest = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
   return `"${digest}"`;
-}
-
-async function toBuffer(
-  value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob | null,
-): Promise<ArrayBuffer> {
-  if (value === null) return new ArrayBuffer(0);
-  if (typeof value === "string") return new TextEncoder().encode(value).buffer;
-  if (value instanceof ArrayBuffer) return value;
-  if (ArrayBuffer.isView(value)) {
-    return value.buffer.slice(
-      value.byteOffset,
-      value.byteOffset + value.byteLength,
-    ) as ArrayBuffer;
-  }
-  if (value instanceof Blob) return value.arrayBuffer();
-  return new Response(value).arrayBuffer();
 }
 
 function createObjectStoreObject(
@@ -278,7 +254,7 @@ export function createPersistentObjectStore(
       key,
       bodyBase64: encodeBase64(bytes),
       uploadedAt: new Date().toISOString(),
-      customMetadata: { ...(options?.customMetadata ?? {}) },
+      customMetadata: { ...options?.customMetadata },
       httpMetadata: normalizeHttpMetadata(options?.httpMetadata),
       storageClass: options?.storageClass ?? "Standard",
     };
@@ -448,7 +424,7 @@ export function createPersistentObjectStore(
       const uploadId = crypto.randomUUID();
       state.uploads[uploadId] = {
         key,
-        customMetadata: { ...(options?.customMetadata ?? {}) },
+        customMetadata: { ...options?.customMetadata },
         httpMetadata: normalizeHttpMetadata(options?.httpMetadata),
         storageClass: options?.storageClass ?? "Standard",
         parts: {},

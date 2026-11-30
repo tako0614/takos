@@ -2,10 +2,10 @@
  * kv store resolver — selects DynamoDB/Firestore/persistent/in-memory.
  */
 import path from "node:path";
+import { createInMemoryKvStoreBinding } from "../bindings/kv/in-memory.ts";
+import { createPersistentKvStoreBinding } from "../bindings/kv/persistent.ts";
 import { optionalEnv } from "./env-utils.ts";
 import { createResolver } from "./resolver-factory.ts";
-import { createInMemoryKvStoreBinding } from "../../local-platform/in-memory-bindings.ts";
-import { createPersistentKvStoreBinding } from "../../local-platform/persistent-bindings.ts";
 import { resolveGoogleCloudProjectFromProcess } from "../../platform/gcp-project.ts";
 
 export const resolveKvStore = createResolver({
@@ -47,5 +47,5 @@ export const resolveKvStore = createResolver({
     createPersistentKvStoreBinding(
       path.join(dataDir, "kv", "hostname-routing.json"),
     ),
-  createInMemory: () => createInMemoryKvStoreBinding(),
+  createInMemory: createInMemoryKvStoreBinding,
 });

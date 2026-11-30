@@ -4,7 +4,7 @@ import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "../../../infra/db/schema.ts";
 import type { Env, User } from "../../../shared/types/index.ts";
-import { createInMemoryObjectStore } from "../../../local-platform/in-memory-r2.ts";
+import { createInMemoryObjectStore } from "../../../node-platform/bindings/object-store/in-memory.ts";
 import { putBlob, putTree, putCommit } from "../../../application/services/takos-git/local/core/object-store.ts";
 import { pktLineString } from "../../../application/services/takos-git/local/core/pack-common.ts";
 import { authDeps } from "../../middleware/auth.ts";

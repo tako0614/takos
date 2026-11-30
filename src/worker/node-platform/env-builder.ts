@@ -48,6 +48,7 @@
  *   Vectorize:      PGVECTOR_ENABLED=true + PG    -> pgvector store
  *                   else                           -> disabled
  */
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Env } from "../shared/types/index.ts";
@@ -57,7 +58,6 @@ import type {
 } from "../shared/types/bindings.ts";
 import type { RoutingStore } from "../shared/types/routing.ts";
 import { disposeRedisClient } from "../local-platform/redis-bindings.ts";
-import { removeLocalDataDir } from "../local-platform/persistent-bindings.ts";
 
 import {
   DEFAULT_LOCAL_DOMAINS,
@@ -447,7 +447,7 @@ export async function disposeNodePlatformState(
   if (opts?.clearData) {
     const dataDir = resolveLocalDataDir();
     if (dataDir) {
-      await removeLocalDataDir(dataDir);
+      await rm(dataDir, { recursive: true, force: true });
     }
   }
 }

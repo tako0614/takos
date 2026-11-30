@@ -6,7 +6,7 @@ import {
   assertRejects,
   assertThrows,
 } from "@takos/test/assert";
-import { createInMemoryObjectStore } from "../in-memory-bindings.ts";
+import { createInMemoryObjectStore } from "../in-memory.ts";
 
 test("createInMemoryObjectStore multipart upload - reassembles parts, preserves metadata, and supports resuming", async () => {
   const bucket = createInMemoryObjectStore();

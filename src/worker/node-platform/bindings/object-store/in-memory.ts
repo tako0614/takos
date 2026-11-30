@@ -6,71 +6,12 @@
  * process exits.
  */
 
-import type {
-  ObjectStoreBinding,
-  ObjectStoreObject,
-  ObjectStoreObjectBody,
-} from "../shared/types/bindings.ts";
-
-export type LocalObjectStoreMultipartUpload = {
-  key: string;
-  uploadId: string;
-  uploadPart(
-    partNumber: number,
-    value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob,
-    options?: { ssecKey?: ArrayBuffer | string },
-  ): Promise<{ partNumber: number; etag: string }>;
-  abort(): Promise<void>;
-  complete(
-    uploadedParts: Array<{ partNumber: number; etag: string }>,
-  ): Promise<ObjectStoreObject>;
-};
-
-export type LocalObjectStoreBinding =
-  & Omit<
-    ObjectStoreBinding,
-    "createMultipartUpload" | "resumeMultipartUpload"
-  >
-  & {
-    createMultipartUpload(
-      key: string,
-      options?: {
-        customMetadata?: Record<string, string>;
-        httpMetadata?: Record<string, string> | Headers;
-        storageClass?: string;
-      },
-    ): Promise<LocalObjectStoreMultipartUpload>;
-    resumeMultipartUpload(
-      key: string,
-      uploadId: string,
-    ): LocalObjectStoreMultipartUpload;
-  };
-
-async function toBuffer(
-  value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob | null,
-): Promise<ArrayBuffer> {
-  if (value === null) return new ArrayBuffer(0);
-  if (typeof value === "string") return new TextEncoder().encode(value).buffer;
-  if (value instanceof ArrayBuffer) return value;
-  if (ArrayBuffer.isView(value)) {
-    return value.buffer.slice(
-      value.byteOffset,
-      value.byteOffset + value.byteLength,
-    ) as ArrayBuffer;
-  }
-  if (value instanceof Blob) return value.arrayBuffer();
-  return new Response(value).arrayBuffer();
-}
-
-function normalizeHttpMetadata(
-  metadata?: Record<string, string> | Headers,
-): Record<string, string> {
-  if (!metadata) return {};
-  if (metadata instanceof Headers) {
-    return Object.fromEntries(metadata.entries());
-  }
-  return { ...metadata };
-}
+import type { ObjectStoreObjectBody } from "../../../shared/types/bindings.ts";
+import {
+  normalizeHttpMetadata,
+  toBuffer,
+  type LocalObjectStoreBinding,
+} from "./shared.ts";
 
 function createObjectStoreObject(
   key: string,
@@ -256,7 +197,7 @@ export function createInMemoryObjectStore(): LocalObjectStoreBinding {
       const bytes = await toBuffer(value);
       objects.set(key, {
         bytes,
-        customMetadata: { ...(options?.customMetadata ?? {}) },
+        customMetadata: { ...options?.customMetadata },
         httpMetadata: normalizeHttpMetadata(options?.httpMetadata),
         storageClass: options?.storageClass ?? "Standard",
       });
@@ -315,7 +256,7 @@ export function createInMemoryObjectStore(): LocalObjectStoreBinding {
       const uploadId = crypto.randomUUID();
       multipartUploads.set(uploadId, {
         key,
-        customMetadata: { ...(options?.customMetadata ?? {}) },
+        customMetadata: { ...options?.customMetadata },
         httpMetadata: normalizeHttpMetadata(options?.httpMetadata),
         storageClass: options?.storageClass ?? "Standard",
         parts: new Map<number, { bytes: ArrayBuffer; etag: string }>(),

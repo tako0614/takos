@@ -3,10 +3,10 @@
  */
 import path from "node:path";
 import type { ObjectStoreBinding } from "../../shared/types/bindings.ts";
+import { createInMemoryObjectStore } from "../bindings/object-store/in-memory.ts";
+import { createPersistentObjectStore } from "../bindings/object-store/persistent.ts";
 import { optionalEnv } from "./env-utils.ts";
 import { createResolver, type ResolverConfig } from "./resolver-factory.ts";
-import { createInMemoryObjectStore } from "../../local-platform/in-memory-bindings.ts";
-import { createPersistentObjectStore } from "../../local-platform/persistent-bindings.ts";
 import { resolveGoogleCloudProjectFromProcess } from "../../platform/gcp-project.ts";
 
 // ---------------------------------------------------------------------------
@@ -93,7 +93,7 @@ function bucketResolverConfig(
       createPersistentObjectStore(
         path.join(dataDir, "buckets", PERSISTENT_BUCKET_MAP[name]),
       ),
-    createInMemory: () => createInMemoryObjectStore(),
+    createInMemory: createInMemoryObjectStore,
   };
 }
 

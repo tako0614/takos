@@ -3,8 +3,6 @@ import type {
   DurableObjectStub,
 } from "../shared/types/bindings.ts";
 
-export { createInMemoryKvStoreBinding } from "./in-memory-kv.ts";
-export { createInMemoryObjectStore } from "./in-memory-r2.ts";
 export { createInMemoryQueue } from "./in-memory-queue.ts";
 
 export type InMemoryDurableObjectNamespace<
