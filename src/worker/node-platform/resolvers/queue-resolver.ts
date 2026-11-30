@@ -2,6 +2,7 @@
  * Message queue resolver — selects SQS/PubSub/Redis/persistent/in-memory per queue.
  */
 import path from "node:path";
+import type { MessageQueueBinding } from "../../shared/types/bindings.ts";
 import { optionalEnv } from "./env-utils.ts";
 import {
   createResolverWithRedis,
@@ -53,7 +54,7 @@ const PERSISTENT_QUEUE_MAP: Record<QueueName, string> = {
 
 function queueResolverConfig<T>(
   name: QueueName,
-): ResolverWithRedisConfig<unknown> {
+): ResolverWithRedisConfig<MessageQueueBinding<T>> {
   const logicalName = LOGICAL_QUEUE_NAME_MAP[name];
   return {
     cloudAdapters: [
@@ -114,5 +115,5 @@ export async function resolveQueue<T = unknown>(
   return createResolverWithRedis(queueResolverConfig<T>(name))(
     redisUrl,
     dataDir,
-  ) as Promise<ReturnType<typeof createInMemoryQueue<T>>>;
+  );
 }
