@@ -1,8 +1,9 @@
 import type { DurableObjectStateBinding } from "../../shared/types/bindings.ts";
-import type {
-  RoutingRecord,
-  RoutingTarget,
-} from "../../application/services/routing/routing-models.ts";
+import {
+  isRoutingTarget,
+  type RoutingRecord,
+  type RoutingTarget,
+} from "../../shared/types/routing.ts";
 
 import { jsonResponse } from "./do-header-utils.ts";
 
@@ -38,26 +39,6 @@ function parseTombstoneKey(
   const expiry = Number.parseInt(hex, 16);
   if (!Number.isFinite(expiry) || expiry <= 0) return null;
   return { tombstoneUntilMs: expiry, hostname };
-}
-
-function isRoutingTarget(value: unknown): value is RoutingTarget {
-  if (!value || typeof value !== "object") return false;
-  const v = value as Record<string, unknown>;
-  if (
-    v.type === "deployments" && Array.isArray(v.deployments) &&
-    v.deployments.length > 0
-  ) {
-    for (const entry of v.deployments) {
-      if (!entry || typeof entry !== "object") continue;
-      const e = entry as Record<string, unknown>;
-      if (typeof e.routeRef === "string" && e.routeRef) return true;
-    }
-  }
-  if (
-    v.type === "http-endpoint-set" && Array.isArray(v.endpoints) &&
-    v.endpoints.length > 0
-  ) return true;
-  return false;
 }
 
 export class RoutingDO {
