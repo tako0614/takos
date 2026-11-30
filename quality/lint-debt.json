@@ -1,8 +1,8 @@
 {
   "note": "Declared lint debt. `bun run check:lint` runs oxlint over src, web/src, scripts and website/src and refuses any finding that is not counted here. Counts are a countdown: they may only be lowered, and an entry that reaches zero must be deleted. Rule selection lives in .oxlintrc.json.",
   "totals": {
-    "files": 47,
-    "diagnostics": 86
+    "files": 46,
+    "diagnostics": 83
   },
   "files": {
     "scripts/build-worker-release-artifact.ts": 1,
@@ -29,7 +29,6 @@
     "src/worker/local-platform/__tests__/bootstrap.test.ts": 1,
     "src/worker/local-platform/__tests__/local.redis.test.ts": 1,
     "src/worker/local-platform/__tests__/worker-contract.test.ts": 1,
-    "src/worker/local-platform/docker-container-backend.ts": 3,
     "src/worker/local-platform/load-adapter.ts": 3,
     "src/worker/local-platform/local-server.ts": 3,
     "src/worker/local-platform/miniflare-registry.ts": 3,
