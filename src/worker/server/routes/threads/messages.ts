@@ -1,4 +1,4 @@
-import { Hono, type Hono as HonoType } from "hono";
+import type { Hono as HonoType } from "hono";
 import { z } from "zod";
 import {
   BadRequestError,
@@ -202,10 +202,3 @@ export function registerThreadMessageRoutes(app: ThreadsRouter) {
     },
   );
 }
-
-const threadMessagesRoutes = new Hono<
-  { Bindings: Env; Variables: BaseVariables }
->();
-registerThreadMessageRoutes(threadMessagesRoutes);
-
-export default threadMessagesRoutes;
