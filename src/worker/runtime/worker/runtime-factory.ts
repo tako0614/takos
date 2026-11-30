@@ -28,7 +28,7 @@ const defaultScheduledDeps: WorkerRuntimeScheduledDeps = {
   },
   async loadExecutorHost() {
     const { default: executorHost } =
-      await import("../container-hosts/executor-host.ts");
+      await import("../container-hosts/executor-host-handler.ts");
     return executorHost as unknown as ScheduledRuntimeModule;
   },
 };
