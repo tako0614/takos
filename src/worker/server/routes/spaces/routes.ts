@@ -16,6 +16,11 @@ import {
   updateWorkspaceModel,
 } from "../../../application/services/identity/spaces.ts";
 import {
+  chooseWorkspaceModel,
+  parseWorkspaceModelBackend,
+  validateSelectableWorkspaceModel,
+} from "../../../application/services/identity/space-models.ts";
+import {
   DEFAULT_MODEL_ID,
   getModelBackend as getModelBackendForModel,
   isModelSelectable,
@@ -43,16 +48,6 @@ import {
 } from "../../../../core/workspaces/index.ts";
 
 const VALID_SECURITY_POSTURES = ["standard", "restricted_egress"] as const;
-const VALID_MODEL_BACKENDS = ["openai", "anthropic", "google"] as const;
-type ModelBackend = (typeof VALID_MODEL_BACKENDS)[number];
-
-function normalizeModelBackendInput(
-  modelBackend?: string | null,
-): ModelBackend | null {
-  if (!modelBackend) return null;
-  const normalized = modelBackend.toLowerCase().trim() as ModelBackend;
-  return VALID_MODEL_BACKENDS.includes(normalized) ? normalized : null;
-}
 
 function resolveModelBackendAlias(
   primary?: string | null,
@@ -85,21 +80,6 @@ async function buildModelSettingsResponse(
       env.MODEL_CONTEXT_WINDOWS,
     ),
   };
-}
-
-async function validateSelectableModel(
-  env: AuthenticatedRouteEnv["Bindings"],
-  requestedModel: string,
-) {
-  const model = normalizeModelId(requestedModel);
-  if (!model) {
-    throw new BadRequestError("Invalid model");
-  }
-  const catalog = await resolveModelCatalog(env);
-  if (!isModelSelectable(catalog, model)) {
-    throw new BadRequestError("Model is not available");
-  }
-  return { model, catalog };
 }
 
 function scheduleFeaturedAppPreinstallTick(
@@ -288,42 +268,23 @@ export default new Hono<AuthenticatedRouteEnv>()
       }
 
       if (body.ai_model) {
-        const { model: normalizedModel } = await validateSelectableModel(
-          c.env,
-          body.ai_model,
+        const { model, backend } = chooseWorkspaceModel(
+          await validateSelectableWorkspaceModel(c.env, body.ai_model),
+          modelBackend,
         );
-        updates.ai_model = normalizedModel;
-
-        const inferredModelBackend = getModelBackendForModel(normalizedModel);
-        const modelBackendOverride = normalizeModelBackendInput(modelBackend);
-        if (modelBackend && !modelBackendOverride) {
-          throw new BadRequestError("Invalid model backend");
-        }
-        if (
-          modelBackendOverride &&
-          modelBackendOverride !== inferredModelBackend
-        ) {
+        updates.ai_model = model;
+        updates.model_backend = backend;
+      } else if (modelBackend) {
+        const normalizedModelBackend = parseWorkspaceModelBackend(modelBackend);
+        const currentSettings = await getWorkspaceModelSettings(
+          c.env.DB,
+          space.id,
+        );
+        const existingModel =
+          normalizeModelId(currentSettings?.ai_model) || DEFAULT_MODEL_ID;
+        const inferredModelBackend = getModelBackendForModel(existingModel);
+        if (normalizedModelBackend !== inferredModelBackend) {
           throw new BadRequestError("Model backend does not match model");
-        }
-        updates.model_backend = modelBackendOverride || inferredModelBackend;
-      }
-
-      if (modelBackend) {
-        const normalizedModelBackend = normalizeModelBackendInput(modelBackend);
-        if (!normalizedModelBackend) {
-          throw new BadRequestError("Invalid model backend");
-        }
-        if (!body.ai_model) {
-          const currentSettings = await getWorkspaceModelSettings(
-            c.env.DB,
-            space.id,
-          );
-          const existingModel =
-            normalizeModelId(currentSettings?.ai_model) || DEFAULT_MODEL_ID;
-          const inferredModelBackend = getModelBackendForModel(existingModel);
-          if (normalizedModelBackend !== inferredModelBackend) {
-            throw new BadRequestError("Model backend does not match model");
-          }
         }
         updates.model_backend = normalizedModelBackend;
       }
@@ -385,22 +346,10 @@ export default new Hono<AuthenticatedRouteEnv>()
         throw new BadRequestError("Model is required");
       }
 
-      const { model, catalog } = await validateSelectableModel(
-        c.env,
-        requestedModel,
+      const { model, catalog, backend: modelBackend } = chooseWorkspaceModel(
+        await validateSelectableWorkspaceModel(c.env, requestedModel),
+        requestedModelBackend,
       );
-
-      const inferredModelBackend = getModelBackendForModel(model);
-      const modelBackendInput = requestedModelBackend
-        ? normalizeModelBackendInput(requestedModelBackend)
-        : null;
-      if (requestedModelBackend && !modelBackendInput) {
-        throw new BadRequestError("Invalid model backend");
-      }
-      const modelBackend = modelBackendInput || inferredModelBackend;
-      if (modelBackend !== inferredModelBackend) {
-        throw new BadRequestError("Model backend does not match model");
-      }
 
       if (
         !(await updateWorkspaceModel(
