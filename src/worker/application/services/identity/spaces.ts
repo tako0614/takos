@@ -2,9 +2,7 @@ export type { SpaceListItem } from "./space-crud.ts";
 export {
   createWorkspace,
   deleteWorkspace,
-  ensurePersonalWorkspace,
   getOrCreatePersonalWorkspace,
-  getPersonalWorkspace,
   getWorkspaceByIdOrSlug,
   listWorkspacesForUser,
   loadSpaceById,
