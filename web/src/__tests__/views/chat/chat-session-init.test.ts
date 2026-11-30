@@ -1,10 +1,10 @@
 import { deepStrictEqual as assertEquals, strictEqual as assertStrictEquals } from "node:assert/strict";
 import type {
   ChatSessionInitState,
-} from "../../hooks/chat-session-init.ts";
+} from "../../../views/chat/hooks/chat-session-init.ts";
 import { test } from "bun:test";
 
-import { nextChatSessionInitState } from "../../hooks/chat-session-init.ts";
+import { nextChatSessionInitState } from "../../../views/chat/hooks/chat-session-init.ts";
 
 test("nextChatSessionInitState - initializes on first load", () => {
   assertEquals(

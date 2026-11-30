@@ -1,14 +1,14 @@
 import { type Accessor, createEffect, createSignal, onCleanup, type Setter } from "solid-js";
-import type { TranslationKey } from "../store/i18n.ts";
-import { rpc, rpcJson, rpcPath } from "../lib/rpc.ts";
-import { truncateByCodepoint } from "../lib/format.ts";
-import type { Message, Run } from "../types/index.ts";
-import type { ChatAttachmentMetadata } from "../views/chat/messageMetadata.ts";
-import { buildChatMessageMetadata, parseChatMessageMetadata } from "../views/chat/messageMetadata.ts";
+import type { TranslationKey } from "../../../store/i18n.ts";
+import { rpc, rpcJson, rpcPath } from "../../../lib/rpc.ts";
+import { truncateByCodepoint } from "../../../lib/format.ts";
+import type { Message, Run } from "../../../types/index.ts";
+import type { ChatAttachmentMetadata } from "../messageMetadata.ts";
+import { buildChatMessageMetadata, parseChatMessageMetadata } from "../messageMetadata.ts";
 import { buildChatAttachmentPath } from "./useChatAttachments.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
-import { type ChatSendRecovery, useChatSendRecoveryStore } from "./chat-send-recovery.tsx";
-export type { ChatSendRecovery } from "./chat-send-recovery.tsx";
+import { createLatestRequest } from "../../../lib/createLatestRequest.ts";
+import { type ChatSendRecovery, useChatSendRecoveryStore } from "../../../hooks/chat-send-recovery.tsx";
+export type { ChatSendRecovery } from "../../../hooks/chat-send-recovery.tsx";
 
 export interface ChatSendSyncResult {
   activeRun: Run | null;

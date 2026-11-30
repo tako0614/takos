@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { Env, User } from "../../src/worker/shared/types/index.ts";
 import type { SqlDatabaseBinding } from "../../src/worker/shared/types/bindings.ts";
-import type { UseChatSharingReturn } from "../../web/src/hooks/useChatSharing.ts";
+import type { UseChatSharingReturn } from "../../web/src/views/chat/hooks/useChatSharing.ts";
 
 test("the actual chat sharing UI keeps current drafts, lists and effects through delayed HTTP responses", async () => {
   if (process.env.TAKOS_CHAT_SHARING_UI_PROCESS === "1") {

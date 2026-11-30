@@ -6,7 +6,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { Icons } from "../../lib/Icons.tsx";
 import { formatLocalizedDateTime } from "../../lib/memory-format.ts";
-import type { ThreadShare } from "../../hooks/useChatSharing.ts";
+import type { ThreadShare } from "./hooks/useChatSharing.ts";
 
 export interface ChatShareModalProps {
   isOpen: boolean;

@@ -1,7 +1,7 @@
-import { exactRpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../../lib/rpc.ts";
 import type { Accessor } from "solid-js";
-import type { ChatAttachmentMetadata } from "../views/chat/messageMetadata.ts";
-import { useI18n } from "../store/i18n.ts";
+import type { ChatAttachmentMetadata } from "../messageMetadata.ts";
+import { useI18n } from "../../../store/i18n.ts";
 
 /**
  * Strict allowlist pattern: [a-zA-Z0-9._-]+ only.

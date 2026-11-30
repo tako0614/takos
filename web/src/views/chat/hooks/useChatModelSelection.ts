@@ -1,10 +1,10 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
-import { exactRpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../../lib/rpc.ts";
 import {
   DEFAULT_MODEL_ID,
   FALLBACK_MODELS,
   type ModelSelectOption,
-} from "../lib/modelCatalog.ts";
+} from "../../../lib/modelCatalog.ts";
 
 export interface UseChatModelSelectionOptions {
   spaceId: Accessor<string>;

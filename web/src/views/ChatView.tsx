@@ -21,8 +21,8 @@ import { ChatInputBar } from "./chat/ChatInputBar.tsx";
 import { ChatMessageFeed } from "./chat/ChatMessageFeed.tsx";
 import { ChatShareModal } from "./chat/ChatShareModal.tsx";
 import { ChatExportModal } from "./chat/ChatExportModal.tsx";
-import { useChatSession } from "../hooks/useChatSession.ts";
-import { useChatSharing } from "../hooks/useChatSharing.ts";
+import { useChatSession } from "./chat/hooks/useChatSession.ts";
+import { useChatSharing } from "./chat/hooks/useChatSharing.ts";
 import { useMobileHeader } from "../store/mobile-header.ts";
 import { getFocusedRunEntries, getFocusedRunMeta } from "./chat/focused-run.ts";
 
