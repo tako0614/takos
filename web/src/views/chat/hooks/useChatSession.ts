@@ -6,26 +6,26 @@ import {
   onCleanup,
   untrack,
 } from "solid-js";
-import { type TranslationKey, useI18n } from "../store/i18n.ts";
-import { exactRpc, rpcJson } from "../lib/rpc.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
+import { type TranslationKey, useI18n } from "../../../store/i18n.ts";
+import { exactRpc, rpcJson } from "../../../lib/rpc.ts";
+import { createLatestRequest } from "../../../lib/createLatestRequest.ts";
 import type {
   Message,
   ThreadHistoryFocus,
   ThreadHistoryTaskContext,
-} from "../types/index.ts";
+} from "../../../types/index.ts";
 import type {
   ChatRunArtifactMap,
   ChatRunMetaMap,
   ChatStreamingState,
   ChatTimelineEntry,
-} from "../views/chat/chat-types.ts";
-import { useMessagePolling } from "./useMessagePolling.ts";
+} from "../chat-types.ts";
+import { useMessagePolling } from "../../../hooks/useMessagePolling.ts";
 import {
   type SessionDiffState,
   useWebSocketConnection,
-} from "./useWebSocketConnection.ts";
-import { useFileAttachment } from "./useFileAttachment.ts";
+} from "../../../hooks/useWebSocketConnection.ts";
+import { useFileAttachment } from "../../../hooks/useFileAttachment.ts";
 import { useChatModelSelection } from "./useChatModelSelection.ts";
 import { useChatAttachments } from "./useChatAttachments.ts";
 import { type ChatSendRecovery, useChatMessages } from "./useChatMessages.ts";
@@ -34,7 +34,7 @@ import {
   nextChatSessionInitState,
 } from "./chat-session-init.ts";
 
-export type { SessionDiffState } from "./useWebSocketConnection.ts";
+export type { SessionDiffState } from "../../../hooks/useWebSocketConnection.ts";
 
 export interface UseChatSessionOptions {
   threadId: Accessor<string>;
@@ -47,7 +47,7 @@ export interface UseChatSessionOptions {
 
 export interface UseChatSessionResult {
   availableModels: Accessor<
-    import("../lib/modelCatalog.ts").ModelSelectOption[]
+    import("../../../lib/modelCatalog.ts").ModelSelectOption[]
   >;
   selectedModel: Accessor<string>;
   setSelectedModel: (model: string) => void;

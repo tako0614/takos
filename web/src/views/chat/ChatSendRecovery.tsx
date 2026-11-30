@@ -1,5 +1,5 @@
 import { createEffect, For, on, onCleanup, Show } from "solid-js";
-import type { ChatSendRecovery as Recovery } from "../../hooks/useChatMessages.ts";
+import type { ChatSendRecovery as Recovery } from "../../hooks/chat-send-recovery.tsx";
 import { useI18n } from "../../store/i18n.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
 import { createLatestRequest } from "../../lib/createLatestRequest.ts";

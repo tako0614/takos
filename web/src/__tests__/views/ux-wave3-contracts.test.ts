@@ -128,7 +128,7 @@ test("reactive language getter is never destructured in settings or active workf
     const file of [
       "src/views/app/SettingsLanguage.tsx",
       "src/views/chat/ChatPage.tsx",
-      "src/hooks/useChatSession.ts",
+      "src/views/chat/hooks/useChatSession.ts",
       "src/views/agent/WorkTab.tsx",
     ]
   ) {

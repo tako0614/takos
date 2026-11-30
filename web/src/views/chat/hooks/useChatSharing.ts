@@ -1,9 +1,9 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
-import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../../../lib/rpc.ts";
 import type { ThreadShareWithLinks } from "takos-api-contract/rpc-types";
-import { getErrorMessage } from "../lib/errors.ts";
-import { useI18n } from "../store/i18n.ts";
-import { useToast } from "../store/toast.ts";
+import { getErrorMessage } from "../../../lib/errors.ts";
+import { useI18n } from "../../../store/i18n.ts";
+import { useToast } from "../../../store/toast.ts";
 
 export type ThreadShare = ThreadShareWithLinks;
 

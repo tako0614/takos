@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { render } from "solid-js/web";
-import { useChatSession, type UseChatSessionResult } from "../../../../web/src/hooks/useChatSession.ts";
+import { useChatSession, type UseChatSessionResult } from "../../../../web/src/views/chat/hooks/useChatSession.ts";
 import { ChatInputBar } from "../../../../web/src/views/chat/ChatInputBar.tsx";
 import { ChatErrorBanner } from "../../../../web/src/views/chat/ChatErrorBanner.tsx";
 import { ChatSendRecovery } from "../../../../web/src/views/chat/ChatSendRecovery.tsx";

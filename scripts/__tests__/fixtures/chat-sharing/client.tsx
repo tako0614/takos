@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { useChatSharing, type UseChatSharingReturn } from "../../../../web/src/hooks/useChatSharing.ts";
+import { useChatSharing, type UseChatSharingReturn } from "../../../../web/src/views/chat/hooks/useChatSharing.ts";
 import { ChatShareModal } from "../../../../web/src/views/chat/ChatShareModal.tsx";
 import { useToast } from "../../../../web/src/store/toast.ts";
 

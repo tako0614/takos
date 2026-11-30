@@ -8,7 +8,7 @@ import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
 import { useMobileHeader } from "../../store/mobile-header.ts";
 import { exactRpc, rpc, rpcJson } from "../../lib/rpc.ts";
-import { useChatModelSelection } from "../../hooks/useChatModelSelection.ts";
+import { useChatModelSelection } from "./hooks/useChatModelSelection.ts";
 import {
   findSpaceByIdentifier,
   getPersonalSpace,
