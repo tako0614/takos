@@ -10,8 +10,8 @@ import {
   listLocalizedManagedSkills,
   type LocalizedManagedSkill,
   resolveSkillLocale,
-} from "./managed-skills.ts";
-import type { SkillExecutionContract } from "./skill-contracts.ts";
+} from "../skills/managed-skills.ts";
+import type { SkillExecutionContract } from "../skills/skill-contracts.ts";
 
 export async function loadSkillCapabilityDescriptors(
   db: SqlDatabaseBinding,

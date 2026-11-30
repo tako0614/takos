@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import { assertEquals } from "@takos/test/assert";
 
-import { validateCustomSkillMetadata } from "../managed-skills.ts";
+import { validateCustomSkillMetadata } from "../../skills/managed-skills.ts";
 
 test("validateCustomSkillMetadata accepts documented output mode aliases", () => {
   const result = validateCustomSkillMetadata({

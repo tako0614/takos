@@ -14,10 +14,10 @@ import {
   type SkillContext,
   type SkillResolutionContext,
   type SkillSelection,
-} from "./skill-contracts.ts";
+} from "../skills/skill-contracts.ts";
 import { getDelegationPacketFromRunInput } from "./delegation.ts";
 
-export { cloneExecutionContract, DEFAULT_EXECUTION_CONTRACT } from "./skill-contracts.ts";
+export { cloneExecutionContract, DEFAULT_EXECUTION_CONTRACT } from "../skills/skill-contracts.ts";
 
 // ── Constants ───────────────────────────────────────────────────────────
 

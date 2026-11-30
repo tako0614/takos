@@ -5,7 +5,7 @@ import {
   normalizeSkillExecutionContract,
   normalizeSkillOutputMode,
   normalizeSkillOutputModes,
-} from "../skill-contracts.ts";
+} from "../../skills/skill-contracts.ts";
 
 test("normalizeSkillOutputMode accepts documented aliases", () => {
   assertEquals(normalizeSkillOutputMode("text"), "chat");

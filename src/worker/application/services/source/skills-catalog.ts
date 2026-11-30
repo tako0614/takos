@@ -10,8 +10,8 @@ import {
   toAvailableManagedSkill,
   toSkillCatalogEntry,
 } from "./skills-shared.ts";
-import { applySkillAvailability } from "../agent/skill-resolution.ts";
-import type { SkillContext } from "../agent/skill-contracts.ts";
+import { applySkillAvailability } from "../skills/skill-availability.ts";
+import type { SkillContext } from "../skills/skill-contracts.ts";
 import {
   getSkill,
   getSkillByName,

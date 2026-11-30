@@ -16,7 +16,7 @@ import { eq } from "drizzle-orm";
 import {
   listLocalizedManagedSkills,
   resolveSkillLocale,
-} from "./managed-skills.ts";
+} from "../skills/managed-skills.ts";
 import { listEnabledCustomSkillContext } from "../source/skills.ts";
 import { listMcpServers } from "../platform/mcp.ts";
 import { getSpaceLocale } from "../identity/locale.ts";
@@ -24,7 +24,7 @@ import {
   getDelegationPacketFromRunInput,
   isDelegationLocale,
 } from "./delegation.ts";
-import { listSkillTemplates } from "./skill-templates.ts";
+import { listSkillTemplates } from "../skills/skill-templates.ts";
 import { logError, logWarn } from "../../../shared/utils/logger.ts";
 import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import type {
