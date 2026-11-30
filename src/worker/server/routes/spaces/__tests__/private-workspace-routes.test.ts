@@ -2,17 +2,23 @@ import { expect, test } from "bun:test";
 import { Hono } from "hono";
 
 import type { Env } from "../../../../shared/types/index.ts";
-import spaces from "../routes.ts";
+import { createApiRouter } from "../../api.ts";
+import spaces from "../index.ts";
 
 test("the Workspace router does not mount member or invitation routes", async () => {
-  const source = await Bun.file(`${import.meta.dir}/../index.ts`).text();
-  const apiSource = await Bun.file(`${import.meta.dir}/../../api.ts`).text();
+  const passThrough = async (_context: unknown, next: () => Promise<void>) => {
+    await next();
+  };
+  const router = createApiRouter({
+    requireAuth: passThrough,
+    optionalAuth: passThrough,
+  });
 
-  expect(source).not.toContain('from "./members.ts"');
-  expect(apiSource).not.toContain('from "./spaces/members.ts"');
-  expect(source).not.toMatch(/\.route\([^\n]*members/i);
-  expect(source).not.toMatch(/\.route\([^\n]*invites?/i);
-  expect(apiSource).toContain('.route("/spaces", spacesBase)');
+  expect(
+    router.routes.filter(({ path }) =>
+      /^\/spaces\/[^/]+\/(?:members|invites?|invitations?)(?:\/|$)/i.test(path)
+    ),
+  ).toEqual([]);
   expect(await Bun.file(`${import.meta.dir}/../members.ts`).exists()).toBe(false);
 });
 
