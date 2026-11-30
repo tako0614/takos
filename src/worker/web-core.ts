@@ -544,7 +544,7 @@ export function createWebWorker(
       //
       // The node self-host platform is excluded: it applies its own schema,
       // through its own dialect rewrite, when it opens the database
-      // (`local-platform/persistent-d1.ts`). Running a second, SQLite-only
+      // (`node-platform/bindings/sql/persistent-d1.ts`). Running a second, SQLite-only
       // applier over an already-converged Postgres database would only be able
       // to fail.
       if (

@@ -9,7 +9,7 @@ import { reserveThreadMessageSequence } from "../message-sequence.ts";
 import {
   createPreparedStatement,
   createSequentialBatch,
-} from "../../../../local-platform/d1-prepared-statement.ts";
+} from "../../../../node-platform/bindings/sql/d1-prepared-statement.ts";
 
 test("concurrent Thread message writers commit a unique deterministic sequence", async () => {
   const client = createClient({ url: ":memory:" });

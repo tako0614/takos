@@ -2,12 +2,8 @@
  * Database resolver — selects SQLite/Postgres based on environment.
  */
 import path from "node:path";
+import { createInMemorySqlDatabase } from "../bindings/sql/in-memory-d1.ts";
 import { createResolver } from "./resolver-factory.ts";
-import { createInMemorySqlDatabase } from "../../local-platform/in-memory-bindings.ts";
-import {
-  createPostgresSqlDatabase,
-  createSqliteSqlDatabase,
-} from "../../local-platform/persistent-bindings.ts";
 
 export async function resolveDatabase(
   postgresUrl: string | null,
@@ -17,17 +13,24 @@ export async function resolveDatabase(
   return createResolver({
     cloudAdapters: [
       {
-        tryCreate() {
+        async tryCreate() {
           if (!postgresUrl) return null;
+          const { createPostgresSqlDatabase } = await import(
+            "../bindings/sql/persistent-d1.ts"
+          );
           return createPostgresSqlDatabase(postgresUrl, migrationsDir);
         },
       },
     ],
-    createPersistent: (dir) =>
-      createSqliteSqlDatabase(
+    async createPersistent(dir) {
+      const { createSqliteSqlDatabase } = await import(
+        "../bindings/sql/persistent-d1.ts"
+      );
+      return createSqliteSqlDatabase(
         path.join(dir, "db", "control.sqlite"),
         migrationsDir,
-      ),
-    createInMemory: () => createInMemorySqlDatabase(),
+      );
+    },
+    createInMemory: createInMemorySqlDatabase,
   })(dataDir);
 }

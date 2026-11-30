@@ -1,4 +1,3 @@
-import { deleteEnv, envObject, getEnv, setEnv } from "@takos/worker-platform-utils/runtime-env";
 /**
  * No-op stub of the SQL database (SQLite-compatible edge database) interface.
  *
@@ -18,16 +17,17 @@ import { deleteEnv, envObject, getEnv, setEnv } from "@takos/worker-platform-uti
  * logs a loud warning so a stray non-durable fallback is never silent.
  */
 
+import { getEnv } from "@takos/worker-platform-utils/runtime-env";
 import type {
   SqlDatabaseBinding,
   SqlPreparedStatementBinding,
-} from "../shared/types/bindings.ts";
-import { logWarn } from "../shared/utils/logger.ts";
+} from "../../../shared/types/bindings.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 
 /**
  * Refuse to back the control plane with this non-durable stub in a
  * production-shaped environment. Reading `ENVIRONMENT`/`VITEST` directly mirrors
- * the env-signal convention used elsewhere in local-platform (e.g.
+ * the env-signal convention used by local fixtures (e.g.
  * runtime-http.ts). Under the test runner we allow it silently; in any other
  * non-production environment we warn loudly so a stray fallback is visible.
  */
@@ -67,32 +67,6 @@ interface SqlResultShape<T = Record<string, unknown>> {
   results: T[];
   success: true;
   meta: SqlResultMetaShape;
-}
-
-interface SqlPreparedStatementShape {
-  bind(...values: unknown[]): SqlPreparedStatementShape;
-  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
-  run<T = Record<string, unknown>>(): Promise<SqlResultShape<T>>;
-  all<T = Record<string, unknown>>(): Promise<SqlResultShape<T>>;
-  raw<T = unknown[]>(
-    options?: { columnNames?: boolean },
-  ): Promise<T[] | [string[], ...T[]]>;
-}
-
-interface SqlDatabaseShape {
-  prepare(query: string): SqlPreparedStatementShape;
-  batch<T = Record<string, unknown>>(
-    statements: SqlPreparedStatementShape[],
-  ): Promise<SqlResultShape<T>[]>;
-  exec(query: string): Promise<{ count: number; duration: number }>;
-  withSession(): {
-    prepare(query: string): SqlPreparedStatementShape;
-    batch<T = Record<string, unknown>>(
-      statements: SqlPreparedStatementShape[],
-    ): Promise<SqlResultShape<T>[]>;
-    getBookmark(): null;
-  };
-  dump(): Promise<ArrayBuffer>;
 }
 
 function createSqlResultMeta(): SqlResultMetaShape {

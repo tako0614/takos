@@ -5,7 +5,7 @@ import type { SqlPreparedStatementBinding } from "../../../shared/types/bindings
 import {
   createPreparedStatement,
   createSequentialBatch,
-} from "../../../local-platform/d1-prepared-statement.ts";
+} from "../../../node-platform/bindings/sql/d1-prepared-statement.ts";
 import {
   handleEngineCheckpointLoad,
   handleEngineCheckpointSave,

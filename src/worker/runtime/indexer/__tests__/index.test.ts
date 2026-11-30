@@ -15,7 +15,7 @@ import {
 import {
   createPreparedStatement,
   createSequentialBatch,
-} from "../../../local-platform/d1-prepared-statement.ts";
+} from "../../../node-platform/bindings/sql/d1-prepared-statement.ts";
 import indexer, { indexerHandlerDeps } from "../index.ts";
 import { handleIndexJobDlq } from "../handlers.ts";
 

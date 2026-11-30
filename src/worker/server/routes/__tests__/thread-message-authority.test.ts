@@ -9,8 +9,8 @@ import {
   completeRunAtomically,
   type CompleteRunInput,
 } from "../../../application/services/agent/complete-run.ts";
-import { ensureServerMigrations } from "../../../local-platform/d1-migrations.ts";
-import { createPreparedStatement, createSequentialBatch } from "../../../local-platform/d1-prepared-statement.ts";
+import { ensureServerMigrations } from "../../../node-platform/bindings/sql/d1-migrations.ts";
+import { createPreparedStatement, createSequentialBatch } from "../../../node-platform/bindings/sql/d1-prepared-statement.ts";
 import type { Env, Thread, User } from "../../../shared/types/index.ts";
 import type { ThreadHistoryResponse } from "../../../shared/types/thread-history.ts";
 import type { ObjectStoreBinding, SqlDatabaseBinding } from "../../../shared/types/bindings.ts";

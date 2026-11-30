@@ -4,8 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { openSqliteSqlDatabase } from "../../../local-platform/persistent-d1.ts";
-import type { ServerSqlDatabase } from "../../../local-platform/persistent-d1.ts";
+import { openSqliteSqlDatabase } from "../../../node-platform/bindings/sql/persistent-d1.ts";
+import type { ServerSqlDatabase } from "../../../node-platform/bindings/sql/persistent-d1.ts";
 import type { EmbeddedMigration } from "../migration-set.ts";
 import {
   SCHEMA_FAILED_ERROR_CODE,

@@ -10,7 +10,7 @@
  * so that the rest of the codebase can treat them identically to SQL database.
  */
 
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Pool, type PoolClient, type QueryResult } from "pg";
@@ -18,7 +18,7 @@ import type {
   SqlPreparedStatementBinding,
   SqlResultBinding,
   SqlTransactionSessionBinding,
-} from "../shared/types/bindings.ts";
+} from "../../../shared/types/bindings.ts";
 import type {
   Client as LibsqlClient,
   createClient as createLibsqlClient,
@@ -35,8 +35,8 @@ import {
   type PostgresRunner,
   type ServerSqlDatabase,
 } from "./d1-shared.ts";
-import { logWarn } from "../shared/utils/logger.ts";
-import { UnsupportedOperationError } from "../shared/utils/unsupported-operation.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
+import { UnsupportedOperationError } from "../../../shared/utils/unsupported-operation.ts";
 import {
   ensurePostgresAccountsTableShape,
   ensurePostgresRunsTableShape,
@@ -49,9 +49,7 @@ import {
   createPreparedStatement,
   createSequentialBatch,
 } from "./d1-prepared-statement.ts";
-import { ensureParentDirectory } from "./persistent-shared.ts";
 
-export { splitSqlStatements } from "./d1-sql-rewrite.ts";
 export type { ServerSqlDatabase } from "./d1-shared.ts";
 
 async function loadLibsqlCreateClient(): Promise<typeof createLibsqlClient> {
@@ -305,7 +303,7 @@ const sqliteClients = new WeakMap<ServerSqlDatabase, LibsqlClient>();
 export async function openSqliteSqlDatabase(
   dbPath: string,
 ): Promise<ServerSqlDatabase> {
-  await ensureParentDirectory(dbPath);
+  await mkdir(path.dirname(dbPath), { recursive: true });
   let client: SqliteLikeClient;
   try {
     const createClient = await loadLibsqlCreateClient();
@@ -450,6 +448,8 @@ export async function createPostgresSqlDatabase(
   const pool = new Pool({ connectionString });
   const migrationsDir = migrationsDirOverride ?? path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
     "..",
     "..",
     "..",

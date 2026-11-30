@@ -3,7 +3,7 @@ import type { QueryResult } from "pg";
 import type {
   SqlPreparedStatementBinding,
   SqlResultBinding,
-} from "../shared/types/bindings.ts";
+} from "../../../shared/types/bindings.ts";
 import {
   normalizeArgs,
   normalizePostgresStatement,

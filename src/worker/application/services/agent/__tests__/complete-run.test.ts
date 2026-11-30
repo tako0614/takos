@@ -13,7 +13,7 @@ import {
 import {
   createPreparedStatement,
   createSequentialBatch,
-} from "../../../../local-platform/d1-prepared-statement.ts";
+} from "../../../../node-platform/bindings/sql/d1-prepared-statement.ts";
 
 type CapturedStatement = SqlPreparedStatementBinding & {
   queryText: string;

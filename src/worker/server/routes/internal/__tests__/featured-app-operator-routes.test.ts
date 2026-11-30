@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { webApp } from "../../../../web.ts";
 import type { Env } from "../../../../shared/types/index.ts";
-import { openSqliteSqlDatabase } from "../../../../local-platform/persistent-d1.ts";
+import { openSqliteSqlDatabase } from "../../../../node-platform/bindings/sql/persistent-d1.ts";
 import { runPendingMigrations } from "../../../../platform/migrations/runtime-migrations.ts";
 
 const INTERNAL_SECRET = "fixture-internal-secret";
