@@ -19,6 +19,29 @@ export type RoutingTarget =
   | { type: "deployments"; deployments: WeightedDeploymentTarget[] }
   | { type: "http-endpoint-set"; endpoints: StoredHttpEndpoint[] };
 
+/** Structural check used for persisted routing targets on both reads and writes. */
+export function isRoutingTarget(value: unknown): value is RoutingTarget {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  if (
+    v.type === "deployments" && Array.isArray(v.deployments) &&
+    v.deployments.length > 0
+  ) {
+    for (const entry of v.deployments) {
+      if (!entry || typeof entry !== "object") continue;
+      const e = entry as Record<string, unknown>;
+      if (typeof e.routeRef === "string" && e.routeRef) {
+        return true;
+      }
+    }
+  }
+  if (
+    v.type === "http-endpoint-set" && Array.isArray(v.endpoints) &&
+    v.endpoints.length > 0
+  ) return true;
+  return false;
+}
+
 export type WeightedDeploymentTarget = {
   routeRef: string;
   weight: number;

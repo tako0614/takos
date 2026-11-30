@@ -5,34 +5,13 @@
  * and matching HTTP endpoints. No I/O or caching — only data transformation.
  */
 
-import type {
-  ParsedRoutingValue,
-  RoutingTarget,
-  StoredHttpEndpoint,
-  WeightedDeploymentTarget,
-} from "./routing-models.ts";
-
-function isRoutingTarget(value: unknown): value is RoutingTarget {
-  if (!value || typeof value !== "object") return false;
-  const v = value as Record<string, unknown>;
-  if (
-    v.type === "deployments" && Array.isArray(v.deployments) &&
-    v.deployments.length > 0
-  ) {
-    for (const entry of v.deployments) {
-      if (!entry || typeof entry !== "object") continue;
-      const e = entry as Record<string, unknown>;
-      if (typeof e.routeRef === "string" && e.routeRef) {
-        return true;
-      }
-    }
-  }
-  if (
-    v.type === "http-endpoint-set" && Array.isArray(v.endpoints) &&
-    v.endpoints.length > 0
-  ) return true;
-  return false;
-}
+import {
+  isRoutingTarget,
+  type RoutingTarget,
+  type StoredHttpEndpoint,
+  type WeightedDeploymentTarget,
+} from "../../../shared/types/routing.ts";
+import type { ParsedRoutingValue } from "./routing-models.ts";
 
 export function toSingleDeploymentTarget(routeRef: string): RoutingTarget {
   return {
