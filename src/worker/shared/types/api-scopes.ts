@@ -4,7 +4,7 @@ export interface ApiBearerScope {
   category: "identity" | "resource";
 }
 
-export const API_BEARER_SCOPES: Record<string, ApiBearerScope> = {
+export const API_BEARER_SCOPES = {
   openid: {
     name: "openid",
     description: "OpenID Connect identity",
@@ -83,6 +83,8 @@ export const API_BEARER_SCOPES: Record<string, ApiBearerScope> = {
       "Manage MCP connections, Registry credentials, and tool policy",
     category: "resource",
   },
-};
+} satisfies Record<string, ApiBearerScope>;
+
+export type ApiBearerScopeName = keyof typeof API_BEARER_SCOPES;
 
 export const ALL_API_BEARER_SCOPES = Object.keys(API_BEARER_SCOPES);

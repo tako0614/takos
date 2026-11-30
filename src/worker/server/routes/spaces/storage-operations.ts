@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from "hono";
 import type { Context } from "hono";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
 import type { OAuthContext } from "../../middleware/oauth-auth.ts";
+import type { ApiBearerScopeName } from "../../../shared/types/api-scopes.ts";
 import { StorageError } from "../../../application/services/source/space-storage.ts";
 import {
   BadGatewayError,
@@ -25,7 +26,7 @@ export const INLINE_SAFE_MIME_PREFIXES = [
 ];
 
 export function requireOAuthScope(
-  scope: string,
+  scope: ApiBearerScopeName,
 ): MiddlewareHandler<AuthenticatedRouteEnv> {
   return async (c, next): Promise<Response | void> => {
     // OAuth middleware may set 'oauth' on the context variables.

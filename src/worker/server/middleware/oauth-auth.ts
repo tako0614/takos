@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import type { Env, User } from "../../shared/types/index.ts";
+import type { ApiBearerScopeName } from "../../shared/types/api-scopes.ts";
 import {
   getSession,
   getSessionIdFromCookie,
@@ -51,7 +52,7 @@ type Variables = {
 };
 
 export function requireOAuthAuth(
-  requiredScopes?: string[],
+  requiredScopes?: ApiBearerScopeName[],
 ): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
   return async (c, next): Promise<Response | void> => {
     const result = await resolveAccountsBearer(c, oauthAuthDeps, {
@@ -125,7 +126,7 @@ export function requireOAuthAuth(
  * that need it.
  */
 export function requireAnyAuth(
-  requiredScopes?: string[],
+  requiredScopes?: ApiBearerScopeName[],
 ): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
   return async (c, next) => {
     const services = oauthAuthDeps.getPlatformServices(c);

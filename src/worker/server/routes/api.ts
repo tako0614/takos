@@ -1,5 +1,6 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import type { Env, User } from "../../shared/types/index.ts";
+import type { ApiBearerScopeName } from "../../shared/types/api-scopes.ts";
 import { validateContentType } from "../middleware/content-type.ts";
 import {
   generalApiBodyLimit,
@@ -70,9 +71,9 @@ function isSpaceScopedFamily(pathname: string, family: string): boolean {
 
 function readWriteScope(
   c: Parameters<ApiAuthMiddleware>[0],
-  readScope: string,
-  writeScope: string,
-): string[] {
+  readScope: ApiBearerScopeName,
+  writeScope: ApiBearerScopeName,
+): ApiBearerScopeName[] {
   return [
     WRITE_METHODS.has(c.req.method.toUpperCase()) ? writeScope : readScope,
   ];
@@ -80,7 +81,7 @@ function readWriteScope(
 
 function requiredApiScopesForRequest(
   c: Parameters<ApiAuthMiddleware>[0],
-): string[] | undefined {
+): ApiBearerScopeName[] | undefined {
   const pathname = normalizeApiPath(new URL(c.req.url).pathname);
 
   if (
