@@ -11,13 +11,15 @@ import { adaptEdgeSqlBinding } from "../../../../platform/adapters/edge-sql.ts";
 import type { EdgeSqlStatement } from "../../../../shared/types/bindings.ts";
 import type { Env } from "../../../../shared/types/index.ts";
 import {
+  enqueueFeaturedAppPreinstallJob,
+  preinstallFeaturedAppsForSpace,
+  processFeaturedAppPreinstallJobs,
+} from "../featured-apps/featured-app-preinstall-jobs.ts";
+import {
   clearFeaturedAppCatalogCache,
   clearFeaturedAppCatalogEntries,
   featuredAppCatalogDeps,
-  enqueueFeaturedAppPreinstallJob,
   getFeaturedAppReconcileStatus,
-  preinstallFeaturedAppsForSpace,
-  processFeaturedAppPreinstallJobs,
   resolveFeaturedAppCatalog,
   resolveFeaturedAppCatalogForBootstrap,
   resolveFeaturedAppInstallConfig,

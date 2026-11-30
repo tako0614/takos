@@ -2,7 +2,7 @@ import type {
   FeaturedAppCatalogEnv,
   FeaturedAppReconcileStatus,
 } from "./featured-app-catalog-types.ts";
-import { readFeaturedAppPreinstallJobsStatus } from "./featured-app-preinstall-jobs.ts";
+import { readFeaturedAppPreinstallJobsStatus } from "./featured-app-preinstall-status.ts";
 import { resolveFeaturedAppCatalogStatus } from "./featured-app-resolution.ts";
 
 export {
@@ -25,13 +25,6 @@ export {
   resolveFeaturedAppInstallConfig,
   resolveStaticFeaturedAppCatalog,
 } from "./featured-app-resolution.ts";
-
-export {
-  applyFeaturedAppInstallation,
-  enqueueFeaturedAppPreinstallJob,
-  preinstallFeaturedAppsForSpace,
-  processFeaturedAppPreinstallJobs,
-} from "./featured-app-preinstall-jobs.ts";
 
 export type {
   FeaturedAppServiceBindingSummary,
