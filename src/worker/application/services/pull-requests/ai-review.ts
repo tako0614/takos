@@ -1,10 +1,6 @@
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type {
   Env,
-  PullRequestComment,
-  PullRequestCommentAuthorType,
-  PullRequestReview,
-  ReviewerType,
   ReviewStatus,
 } from "../../../shared/types/index.ts";
 import type { AgentMessage } from "../agent/agent-models.ts";
@@ -12,7 +8,6 @@ import {
   generateId,
   safeJsonParseOrDefault,
 } from "../../../shared/utils/index.ts";
-import { textDate } from "../../../shared/utils/db-guards.ts";
 import { getWorkspaceModelSettings } from "../identity/spaces.ts";
 import { requireOperatorAiMembership } from "../platform/operator-ai-authorization.ts";
 import {
@@ -42,8 +37,8 @@ function getBlob(bucket: takosGit.GitBucket, sha: string) {
 }
 
 export type AiReviewResult = {
-  review: PullRequestReview;
-  comments: PullRequestComment[];
+  review: typeof prReviews.$inferSelect;
+  comments: Array<typeof prComments.$inferSelect>;
   model: string;
   backend: string;
 };
@@ -55,28 +50,6 @@ type PullRequestRecord = {
   description: string | null;
   headBranch: string;
   baseBranch: string;
-};
-
-type PullRequestReviewRecord = {
-  id: string;
-  prId: string;
-  reviewerType: ReviewerType | string;
-  reviewerId: string | null;
-  status: ReviewStatus | string;
-  body: string | null;
-  analysis: string | null;
-  createdAt: string | Date;
-};
-
-type PullRequestCommentRecord = {
-  id: string;
-  prId: string;
-  authorType: PullRequestCommentAuthorType | string;
-  authorId: string | null;
-  content: string;
-  filePath: string | null;
-  lineNumber: number | null;
-  createdAt: string | Date;
 };
 
 export class AiReviewError extends Error {
@@ -92,61 +65,6 @@ export class AiReviewError extends Error {
     this.status = status;
     this.details = details;
   }
-}
-
-function toReviewStatus(value: string): ReviewStatus {
-  if (
-    value === "approved" ||
-    value === "changes_requested" ||
-    value === "commented"
-  ) {
-    return value;
-  }
-  return "commented";
-}
-
-function toReviewerType(value: string): ReviewerType {
-  if (value === "user" || value === "ai") {
-    return value;
-  }
-  return "ai";
-}
-
-function toCommentAuthorType(value: string): PullRequestCommentAuthorType {
-  if (value === "user" || value === "ai") {
-    return value;
-  }
-  return "ai";
-}
-
-function toPullRequestReviewDto(
-  review: PullRequestReviewRecord,
-): PullRequestReview {
-  return {
-    id: review.id,
-    pr_id: review.prId,
-    reviewer_type: toReviewerType(review.reviewerType),
-    reviewer_id: review.reviewerId,
-    status: toReviewStatus(review.status),
-    body: review.body,
-    analysis: review.analysis,
-    created_at: textDate(review.createdAt),
-  };
-}
-
-function toPullRequestCommentDto(
-  comment: PullRequestCommentRecord,
-): PullRequestComment {
-  return {
-    id: comment.id,
-    pr_id: comment.prId,
-    author_type: toCommentAuthorType(comment.authorType),
-    author_id: comment.authorId,
-    content: comment.content,
-    file_path: comment.filePath,
-    line_number: comment.lineNumber,
-    created_at: textDate(comment.createdAt),
-  };
 }
 
 export async function buildPRDiffText(
@@ -431,8 +349,8 @@ export async function runAiReview(options: {
     .all();
 
   return {
-    review: toPullRequestReviewDto(review),
-    comments: comments.map((comment) => toPullRequestCommentDto(comment)),
+    review,
+    comments,
     model,
     backend,
   };
