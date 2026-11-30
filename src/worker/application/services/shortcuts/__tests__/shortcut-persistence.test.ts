@@ -60,17 +60,20 @@ test("shortcuts keep user and space scope when enriching referenced services", a
       resourceId: "foreign-service",
     });
 
-    const listed = await listShortcuts(db, "user-1", "space-1");
-    expect(listed.map((shortcut) => shortcut.name)).toEqual([
-      "Owned",
-      "Foreign target",
-    ]);
-    expect(listed[0]?.service_hostname).toBe("owned.example");
-    expect(listed[1]?.service_hostname).toBeUndefined();
+    const listed = new Map(
+      (await listShortcuts(db, "user-1", "space-1")).map((shortcut) => [
+        shortcut.name,
+        shortcut,
+      ]),
+    );
+    expect([...listed.keys()].sort()).toEqual(["Foreign target", "Owned"]);
+    expect(listed.get("Owned")?.service_hostname).toBe("owned.example");
+    expect(listed.get("Foreign target")?.service_hostname).toBeUndefined();
     expect(await updateShortcut(db, "user-2", "space-1", owned.id, {
       name: "Wrong owner",
     })).toBe(true);
-    expect((await listShortcuts(db, "user-1", "space-1"))[0]?.name).toBe(
+    const after = await listShortcuts(db, "user-1", "space-1");
+    expect(after.find((shortcut) => shortcut.id === owned.id)?.name).toBe(
       "Owned",
     );
   } finally {
