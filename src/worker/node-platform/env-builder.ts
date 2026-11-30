@@ -62,7 +62,7 @@ import { disposeRedisClient } from "./bindings/redis-client.ts";
 import {
   DEFAULT_LOCAL_DOMAINS,
   DEFAULT_LOCAL_PORTS,
-} from "../local-platform/runtime-types.ts";
+} from "./local-defaults.ts";
 
 // -- Resolvers ----------------------------------------------------------------
 import {

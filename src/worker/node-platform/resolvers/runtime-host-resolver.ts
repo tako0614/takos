@@ -1,4 +1,4 @@
-import { createForwardingFetcher } from "../../local-platform/url-registry.ts";
+import { createForwardingFetcher } from "../../platform-utils/service-forwarding.ts";
 import type { PlatformServiceBinding } from "../../platform/platform-config.ts";
 import { optionalEnv } from "./env-utils.ts";
 

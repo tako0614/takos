@@ -3,7 +3,7 @@ import path from "node:path";
 import { writeFile } from "node:fs/promises";
 import type { WorkerBinding } from "./tenant-binding-snapshot.ts";
 import { CF_COMPATIBILITY_DATE } from "../shared/constants/app.ts";
-import { createForwardingFetcher } from "./url-registry.ts";
+import { createForwardingFetcher } from "../platform-utils/service-forwarding.ts";
 import type {
   TenantWorkerFetcher,
   TenantWorkerQueueMessage,

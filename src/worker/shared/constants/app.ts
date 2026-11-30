@@ -24,7 +24,7 @@ export const CF_COMPATIBILITY_DATE = "2024-12-01";
  * Production domain for the Takos product.
  *
  * Used by external API clients as the default API endpoint.
- * Local-development domain defaults live in local-platform/runtime-types.ts.
+ * Local-development domain defaults live in node-platform/local-defaults.ts.
  */
 export const PRODUCTION_DOMAIN = "takos.jp";
 

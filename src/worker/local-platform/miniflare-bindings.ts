@@ -16,7 +16,7 @@ import {
   decryptEnvVars,
   type EncryptedData,
 } from "../shared/utils/crypto.ts";
-import type { ServiceTargetMap } from "./url-registry.ts";
+import type { ServiceTargetMap } from "../platform-utils/service-forwarding.ts";
 
 export type FetcherLike = Fetcher;
 

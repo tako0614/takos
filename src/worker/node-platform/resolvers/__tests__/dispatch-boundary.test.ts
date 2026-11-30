@@ -70,14 +70,15 @@ async function collectRelativeImportGraph(
   return new Set(Array.from(visited, (file) => path.relative(workerRoot, file)));
 }
 
-test("Node dispatch does not reach the product-local deployment runtime", async () => {
+test("Node environment assembly does not reach local startup or deployment modules", async () => {
   const graph = await collectRelativeImportGraph("node-platform/env-builder.ts");
 
+  deepStrictEqual(
+    [...graph].filter((file) => file.startsWith("local-platform/")),
+    [],
+  );
   for (
     const forbidden of [
-      "local-platform/tenant-worker-runtime.ts",
-      "local-platform/miniflare-registry.ts",
-      "local-platform/miniflare-bindings.ts",
       "application/services/deployment/service.ts",
       "runtime/queues/deploy-jobs.ts",
     ]
