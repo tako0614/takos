@@ -116,6 +116,43 @@ test("Worker runtime migrations stay independent of Node and local startup modul
   deepStrictEqual(hostModules, []);
 });
 
+for (
+  const { resolver, binding, cloudAdapters } of [
+    {
+      resolver: "kv",
+      binding: "kv",
+      cloudAdapters: ["dynamo-kv-store", "firestore-kv-store"],
+    },
+    {
+      resolver: "bucket",
+      binding: "object-store",
+      cloudAdapters: ["s3-object-store", "gcs-object-store"],
+    },
+  ]
+) {
+  test(`Node ${resolver} resolution uses its own bindings and loads cloud adapters lazily`, async () => {
+    const entry = `node-platform/resolvers/${resolver}-resolver.ts`;
+    const graph = await collectRelativeImportGraph(entry);
+    const eagerGraph = await collectRelativeImportGraph(entry, {
+      includeDynamicImports: false,
+    });
+
+    deepStrictEqual(
+      [...graph].filter((file) => file.startsWith("local-platform/")),
+      [],
+    );
+    for (const adapter of ["in-memory", "persistent"]) {
+      const file = `node-platform/bindings/${binding}/${adapter}.ts`;
+      equal(eagerGraph.has(file), true, `${file} is not an eager dependency`);
+    }
+    for (const adapter of cloudAdapters) {
+      const file = `adapters/${adapter}.ts`;
+      equal(graph.has(file), true, `${file} is unreachable`);
+      equal(eagerGraph.has(file), false, `${file} loads eagerly`);
+    }
+  });
+}
+
 test("Node dispatch fails closed when no external runtime target is configured", async () => {
   const registry = createExternalRuntimeServiceRegistry({});
   const response = await registry.get("capsule-worker").fetch(

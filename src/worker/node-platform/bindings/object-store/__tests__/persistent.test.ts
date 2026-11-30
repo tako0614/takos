@@ -1,9 +1,8 @@
 import { test } from "bun:test";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp } from "node:fs/promises";
-import { createPersistentObjectStore } from "../persistent-r2.ts";
-import { removeLocalDataDir } from "../persistent-shared.ts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createPersistentObjectStore } from "../persistent.ts";
 
 import {
   assertEquals,
@@ -64,7 +63,9 @@ test("createPersistentObjectStore multipart upload - reassembles parts, preserve
     const stored = await reloadedBucket.get("docs/report.txt");
     assertEquals(await stored?.text(), "hello world");
   } finally {
-    await Promise.all(tempDirs.splice(0).map((dir) => removeLocalDataDir(dir)));
+    await Promise.all(
+      tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+    );
   }
 });
 test("createPersistentObjectStore multipart upload - aborts multipart uploads and prevents later part uploads after adapter reload", async () => {
@@ -91,6 +92,8 @@ test("createPersistentObjectStore multipart upload - aborts multipart uploads an
     );
     await assertEquals(await reloadedBucket.head("docs/aborted.txt"), null);
   } finally {
-    await Promise.all(tempDirs.splice(0).map((dir) => removeLocalDataDir(dir)));
+    await Promise.all(
+      tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+    );
   }
 });

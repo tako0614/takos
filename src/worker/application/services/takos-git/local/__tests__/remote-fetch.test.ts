@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInMemoryObjectStore } from "../../../../../local-platform/in-memory-r2.ts";
+import { createInMemoryObjectStore } from "../../../../../node-platform/bindings/object-store/in-memory.ts";
 import { getRawObject } from "../core/object-store.ts";
 import { fetchRemoteRepository, ingestObjects } from "../remote-fetch.ts";
 

@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "../../../../infra/db/schema.ts";
 import type { Env, Thread } from "../../../../shared/types/index.ts";
 import type { SqlDatabaseBinding } from "../../../../shared/types/bindings.ts";
-import { createInMemoryObjectStore } from "../../../../local-platform/in-memory-r2.ts";
+import { createInMemoryObjectStore } from "../../../../node-platform/bindings/object-store/in-memory.ts";
 import {
   confirmUpload,
   createFileRecord,
