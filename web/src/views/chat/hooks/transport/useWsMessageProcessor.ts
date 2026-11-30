@@ -1,26 +1,26 @@
 import { type Accessor, createEffect, createSignal, onCleanup, type Setter } from "solid-js";
-import type { TranslationKey } from "../store/i18n.ts";
-import { rpc, rpcJson, rpcPath } from "../lib/rpc.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
+import { rpc, rpcJson, rpcPath } from "../../../../lib/rpc.ts";
+import { createLatestRequest } from "../../../../lib/createLatestRequest.ts";
 import type { UseMessagePollingResult } from "./useMessagePolling.ts";
 import type {
   Run,
   ThreadHistoryFocus,
   ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
-} from "../types/index.ts";
+} from "../../../../types/index.ts";
 import type {
   ChatRunArtifactMap,
   ChatRunMetaMap,
   ChatStreamingState,
   ChatTimelineEntry,
-} from "../views/chat/chat-types.ts";
+} from "../../chat-types.ts";
 import {
   normalizeTimelineEventType,
   parseEventData,
   summarizeEvent,
   type WebSocketEventPayload,
-} from "../views/chat/timeline.ts";
+} from "../../timeline.ts";
 
 // Re-export from wsEventHandlers for consumers that import from this module
 export {
@@ -38,7 +38,7 @@ import { ACTIVE_RUN_STATUSES, TERMINAL_RUN_STATUSES } from "./wsEventHandlers.ts
 export {
   parseEventData,
   type WebSocketEventPayload,
-} from "../views/chat/timeline.ts";
+} from "../../timeline.ts";
 
 type MutableRefObject<T> = { current: T };
 

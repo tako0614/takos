@@ -1,11 +1,11 @@
 import type { Setter } from "solid-js";
-import type { Run } from "../types/index.ts";
-import type { WebSocketEventPayload } from "../views/chat/timeline.ts";
+import type { Run } from "../../../../types/index.ts";
+import type { WebSocketEventPayload } from "../../timeline.ts";
 import {
   parseTimelineEventId,
   TERMINAL_RUN_STATUSES,
-} from "../views/chat/timeline.ts";
-import type { TranslationKey } from "../store/i18n.ts";
+} from "../../timeline.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
 
 // Re-exported for back-compat: other hooks import TERMINAL_RUN_STATUSES from here.
 // The single definition now lives in timeline.ts (the existing dependency edge).
@@ -78,7 +78,7 @@ export interface EventHandlerContext {
   >;
   setCurrentRun: Setter<Run | null>;
   setStreaming: Setter<
-    import("../views/chat/chat-types.ts").ChatStreamingState
+    import("../../chat-types.ts").ChatStreamingState
   >;
   setIsLoading: Setter<boolean>;
   setError: (value: string | null) => void;

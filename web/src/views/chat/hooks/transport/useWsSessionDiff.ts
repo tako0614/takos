@@ -1,8 +1,8 @@
 import { type Accessor, createEffect, createSignal, onCleanup, type Setter } from "solid-js";
-import type { TranslationKey } from "../store/i18n.ts";
-import { rpc, rpcJson, rpcPath } from "../lib/rpc.ts";
-import type { Run, SessionDiff } from "../types/index.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
+import { rpc, rpcJson, rpcPath } from "../../../../lib/rpc.ts";
+import type { Run, SessionDiff } from "../../../../types/index.ts";
+import { createLatestRequest } from "../../../../lib/createLatestRequest.ts";
 
 export interface SessionDiffState {
   sessionId: string;

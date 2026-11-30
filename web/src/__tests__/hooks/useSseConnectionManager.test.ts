@@ -3,7 +3,7 @@ import {
   looksLikeWrappedConnectionMessage,
   SSE_RUN_EVENT_TYPES,
   wrapSseMessage,
-} from "../../hooks/useSseConnectionManager.ts";
+} from "../../views/chat/hooks/transport/useSseConnectionManager.ts";
 import { test } from "bun:test";
 
 test("useSseConnectionManager helpers - register named SSE run events", () => {
