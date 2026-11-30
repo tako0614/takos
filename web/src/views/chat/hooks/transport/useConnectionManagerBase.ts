@@ -1,9 +1,9 @@
 import type { Accessor, Setter } from "solid-js";
-import type { TranslationKey } from "../store/i18n.ts";
-import { rpc, rpcJson, rpcPath } from "../lib/rpc.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
-import type { Run } from "../types/index.ts";
-import { parseTimelineEventId } from "../views/chat/timeline.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
+import { rpc, rpcJson, rpcPath } from "../../../../lib/rpc.ts";
+import { createLatestRequest } from "../../../../lib/createLatestRequest.ts";
+import type { Run } from "../../../../types/index.ts";
+import { parseTimelineEventId } from "../../timeline.ts";
 import {
   ACTIVE_RUN_STATUSES,
   EVENT_DISPATCH,
@@ -78,7 +78,7 @@ export interface ConnectionProcessorDeps {
   setCurrentRun: Setter<Run | null>;
   setIsLoading: Setter<boolean>;
   setStreaming: Setter<
-    import("../views/chat/chat-types.ts").ChatStreamingState
+    import("../../chat-types.ts").ChatStreamingState
   >;
   resetStreamingState: () => void;
   appendTimelineEntry: (

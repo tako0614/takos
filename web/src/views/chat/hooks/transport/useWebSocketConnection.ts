@@ -1,7 +1,7 @@
 import { type Accessor, createEffect, createSignal, type Setter, untrack } from "solid-js";
-import type { TranslationKey } from "../store/i18n.ts";
-import { exactRpc, rpcJson } from "../lib/rpc.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
+import { exactRpc, rpcJson } from "../../../../lib/rpc.ts";
+import { createLatestRequest } from "../../../../lib/createLatestRequest.ts";
 import type { UseMessagePollingResult } from "./useMessagePolling.ts";
 import type {
   Message,
@@ -9,14 +9,14 @@ import type {
   ThreadHistoryFocus,
   ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
-} from "../types/index.ts";
+} from "../../../../types/index.ts";
 import type {
   ChatRunArtifactMap,
   ChatRunMetaMap,
   ChatStreamingState,
   ChatTimelineEntry,
-} from "../views/chat/chat-types.ts";
-import { isRunInRootTree } from "../views/chat/timeline.ts";
+} from "../../chat-types.ts";
+import { isRunInRootTree } from "../../timeline.ts";
 import {
   type PendingSessionDiffSummary,
   type SessionDiffState,

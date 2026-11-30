@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createRoot } from "solid-js";
-import { useMessagePolling } from "../../hooks/useMessagePolling.ts";
+import { useMessagePolling } from "../../views/chat/hooks/transport/useMessagePolling.ts";
 import type { Message } from "../../types/index.ts";
 
 // The portable runner also covers server-side modules. Run this browser hook

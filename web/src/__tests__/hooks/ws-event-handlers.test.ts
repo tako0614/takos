@@ -6,7 +6,7 @@ import { test } from "bun:test";
 const {
   EVENT_DISPATCH,
   resolveThinkingText,
-} = await import("../../hooks/wsEventHandlers.ts");
+} = await import("../../views/chat/hooks/transport/wsEventHandlers.ts");
 
 test("resolveThinkingText - uses translated fallback instead of English", () => {
   const text = resolveThinkingText(

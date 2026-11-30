@@ -20,11 +20,11 @@ import type {
   ChatStreamingState,
   ChatTimelineEntry,
 } from "../chat-types.ts";
-import { useMessagePolling } from "../../../hooks/useMessagePolling.ts";
+import { useMessagePolling } from "./transport/useMessagePolling.ts";
 import {
   type SessionDiffState,
   useWebSocketConnection,
-} from "../../../hooks/useWebSocketConnection.ts";
+} from "./transport/useWebSocketConnection.ts";
 import { useFileAttachment } from "../../../hooks/useFileAttachment.ts";
 import { useChatModelSelection } from "./useChatModelSelection.ts";
 import { useChatAttachments } from "./useChatAttachments.ts";
@@ -34,7 +34,7 @@ import {
   nextChatSessionInitState,
 } from "./chat-session-init.ts";
 
-export type { SessionDiffState } from "../../../hooks/useWebSocketConnection.ts";
+export type { SessionDiffState } from "./transport/useWebSocketConnection.ts";
 
 export interface UseChatSessionOptions {
   threadId: Accessor<string>;

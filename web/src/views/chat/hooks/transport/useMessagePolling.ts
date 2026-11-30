@@ -1,8 +1,8 @@
 import { type Accessor, createEffect, createSignal } from "solid-js";
 import type { Setter } from "solid-js";
-import type { TranslationKey } from "../store/i18n.ts";
-import { rpcJson } from "../lib/rpc.ts";
-import type { Message } from "../types/index.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
+import { rpcJson } from "../../../../lib/rpc.ts";
+import type { Message } from "../../../../types/index.ts";
 
 const ACTIVE_RUN_MESSAGE_POLL_INTERVAL_MS = 5_000;
 export type MessageFetchOutcome = "adopted" | "failed" | "retired" | "authentication-required";
