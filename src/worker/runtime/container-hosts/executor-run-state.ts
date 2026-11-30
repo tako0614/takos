@@ -12,7 +12,7 @@ import type { SelectOf } from "../../shared/types/drizzle-utils.ts";
 import type { Env } from "../../shared/types/index.ts";
 import type { SqlDatabaseBinding } from "../../shared/types/bindings.ts";
 import type { AgentUsage } from "../../application/services/agent/agent-models.ts";
-import type { ActiveRunStatus } from "../../application/services/run-notifier/terminal-transition.ts";
+import type { ActiveRunStatus } from "../../application/services/runs/terminal-transition.ts";
 import {
   AuthorizationError,
   NotFoundError,

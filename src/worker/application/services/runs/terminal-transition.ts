@@ -8,7 +8,7 @@ import type {
 import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
 import { computeSHA256 } from "../../../shared/utils/hash.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
-import { buildTerminalIndexOutboxStatements } from "./index-outbox.ts";
+import { buildTerminalIndexOutboxStatements } from "../run-notifier/index-outbox.ts";
 import { buildRunNotificationOutboxStatements } from "../notifications/run-outbox.ts";
 
 export type ControlTerminalStatus = "completed" | "failed" | "cancelled";

@@ -46,7 +46,7 @@ const componentSteps: readonly ProofStepConfig[] = [
       "test",
       "src/worker/application/services/agent/__tests__/complete-run.test.ts",
       "src/worker/application/services/run-notifier/__tests__/index-outbox.test.ts",
-      "src/worker/application/services/run-notifier/__tests__/terminal-transition.test.ts",
+      "src/worker/application/services/runs/__tests__/terminal-transition.test.ts",
       "src/worker/runtime/container-hosts/__tests__/executor-complete-run-validation.test.ts",
       "src/worker/runtime/container-hosts/__tests__/executor-control-rpc-cache.test.ts",
       "src/worker/runtime/container-hosts/__tests__/executor-control-rpc-checkpoint.test.ts",

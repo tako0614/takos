@@ -21,8 +21,8 @@ import {
   buildRunNotifierEmitPayload,
   buildRunNotifierEmitRequest,
   getRunNotifierStub,
-  transitionRunTerminalAtomically,
 } from "../../application/services/run-notifier/index.ts";
+import { transitionRunTerminalAtomically } from "../../application/services/runs/terminal-transition.ts";
 import type { Env } from "../../shared/types/index.ts";
 import {
   classifyProxyError,
