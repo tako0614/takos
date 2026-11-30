@@ -12,7 +12,9 @@ import { dlqEntries, getDb, runs } from "../../infra/db/index.ts";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import {
   buildRunFailedPayload,
+  type ControlTerminalTransitionResult,
   notifyRunFailedEvent,
+  type RunTerminalPayload,
   transitionRunTerminalAtomically,
 } from "../../application/services/run-notifier/index.ts";
 
@@ -34,6 +36,51 @@ import { dispatchRunNotificationOutbox } from "../../application/services/notifi
 import { EXECUTOR_CONTAINER_RECEIPT_HEADER } from "../container-hosts/executor-dispatch.ts";
 
 const EXECUTOR_CONTAINER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+
+async function deliverCommittedRunFailure(
+  env: Env,
+  runId: string,
+  payload: RunTerminalPayload,
+  transition: ControlTerminalTransitionResult,
+  cause: "dlq" | "membership-revoked" | "dispatch-rejected",
+): Promise<void> {
+  const dlq = cause === "dlq";
+  const membershipRevoked = cause === "membership-revoked";
+  const module = dlq ? "run_dlq" : "run_queue";
+  const notify = () =>
+    notifyRunFailedEvent(env, runId, { payload, eventId: transition.eventId });
+  const logNotifyError = (error: unknown) => {
+    const message = membershipRevoked
+      ? `Failed to notify membership-revoked Run ${runId}`
+      : dlq
+      ? "Failed to notify WebSocket about DLQ entry"
+      : "Failed to notify WebSocket about dispatch rejection";
+    logError(message, error, { module });
+  };
+
+  // Membership revocation catches notifier rejections at the call site.
+  // DLQ and dispatch rejection also catch synchronous setup errors here.
+  if (membershipRevoked) {
+    await notify().catch(logNotifyError);
+  } else {
+    try {
+      await notify();
+    } catch (error) {
+      logNotifyError(error);
+    }
+  }
+
+  await dispatchRunNotificationOutbox(env, {
+    completionKey: transition.completionKey,
+  }).catch((error) => {
+    const message = membershipRevoked
+      ? `Failed to create membership-revoked Run ${runId} notification`
+      : dlq
+      ? "Failed to create DLQ run notification"
+      : "Failed to create dispatch-rejection notification";
+    logError(message, error, membershipRevoked ? { module } : { module, runId });
+  });
+}
 
 async function persistExecutorDispatchReceipt(
   env: Env,
@@ -263,24 +310,7 @@ export async function handleQueue(
       );
 
       if (failedTransition.committed) {
-        try {
-          await notifyRunFailedEvent(env, runId, {
-            payload: failedPayload,
-            eventId: failedTransition.eventId,
-          });
-        } catch (notifyErr) {
-          logError(`Failed to notify WebSocket about DLQ entry`, notifyErr, {
-            module: "run_dlq",
-          });
-        }
-        await dispatchRunNotificationOutbox(env, {
-          completionKey: failedTransition.completionKey,
-        }).catch((notificationError) => {
-          logError("Failed to create DLQ run notification", notificationError, {
-            module: "run_dlq",
-            runId,
-          });
-        });
+        await deliverCommittedRunFailure(env, runId, failedPayload, failedTransition, "dlq");
       }
 
       message.ack();
@@ -409,25 +439,7 @@ export async function handleQueue(
           { offloadBucket: env.TAKOS_OFFLOAD },
         );
         if (failedTransition.committed) {
-          await notifyRunFailedEvent(env, runId, {
-            payload: failedPayload,
-            eventId: failedTransition.eventId,
-          }).catch((notifyError) => {
-            logError(
-              `Failed to notify membership-revoked Run ${runId}`,
-              notifyError,
-              { module: "run_queue" },
-            );
-          });
-          await dispatchRunNotificationOutbox(env, {
-            completionKey: failedTransition.completionKey,
-          }).catch((notificationError) => {
-            logError(
-              `Failed to create membership-revoked Run ${runId} notification`,
-              notificationError,
-              { module: "run_queue" },
-            );
-          });
+          await deliverCommittedRunFailure(env, runId, failedPayload, failedTransition, "membership-revoked");
         }
         message.ack();
         continue;
@@ -555,27 +567,7 @@ export async function handleQueue(
             { offloadBucket: env.TAKOS_OFFLOAD },
           );
           if (failedTransition.committed) {
-            try {
-              await notifyRunFailedEvent(env, runId, {
-                payload: failedPayload,
-                eventId: failedTransition.eventId,
-              });
-            } catch (notifyError) {
-              logError(
-                `Failed to notify WebSocket about dispatch rejection`,
-                notifyError,
-                { module: "run_queue" },
-              );
-            }
-            await dispatchRunNotificationOutbox(env, {
-              completionKey: failedTransition.completionKey,
-            }).catch((notificationError) => {
-              logError(
-                "Failed to create dispatch-rejection notification",
-                notificationError,
-                { module: "run_queue", runId },
-              );
-            });
+            await deliverCommittedRunFailure(env, runId, failedPayload, failedTransition, "dispatch-rejected");
           }
           message.ack();
         } else {
