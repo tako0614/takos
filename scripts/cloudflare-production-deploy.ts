@@ -63,15 +63,17 @@ import {
 } from "./worker-artifact-descriptor.ts";
 import {
   CLOUDFLARE_COMPLETE_LIST,
+  listCloudflareApiRows,
+  type CloudflareApiRequest,
+  type CloudflareApiResponse,
+} from "./cloudflare-api.ts";
+import {
   TAKOS_FIRST_INSTALL_OWNER_CONTRACT_KIND,
   TAKOS_FIRST_INSTALL_RELEASE_EVIDENCE,
   defaultCloudflareApi,
   digestBytes,
-  listCloudflareApiRows,
   runFirstInstallAbsenceProof,
   runFirstInstallRuntimeSecrets,
-  type CloudflareApiRequest,
-  type CloudflareApiResponse,
   type FirstInstallReleaseApplyResult,
   type FirstInstallReleaseIdentity,
   type FirstInstallReleaseStatusResult,
