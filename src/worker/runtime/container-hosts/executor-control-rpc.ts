@@ -16,7 +16,6 @@ import { logError, logWarn } from "../../shared/utils/logger.ts";
 import { type TtlMs, ttlMs } from "@takos/worker-platform-utils/ttl";
 import { persistMessage } from "../../application/services/agent/message-persistence.ts";
 import type { AgentMessage } from "../../application/services/agent/agent-models.ts";
-import { updateRunStatusImpl } from "../../application/services/agent/runner-history.ts";
 import {
   buildTerminalPayload,
   buildRunNotifierEmitPayload,
@@ -31,7 +30,7 @@ import {
   ok,
   readRunServiceId,
 } from "./executor-utils.ts";
-import { ensureRunLease } from "./executor-run-state.ts";
+import { ensureRunLease, updateActiveRunStatus } from "./executor-run-state.ts";
 import { dispatchRunNotificationOutbox } from "../../application/services/notifications/run-outbox.ts";
 
 export { ensureRunLease } from "./executor-run-state.ts";
@@ -368,7 +367,7 @@ export async function handleUpdateRunStatus(
       return ok({ success: true, updated: true });
     }
 
-    const result = await updateRunStatusImpl(
+    const result = await updateActiveRunStatus(
       env.DB,
       runId,
       normalizedUsage,

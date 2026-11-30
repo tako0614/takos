@@ -5,11 +5,14 @@
 
 import { getDb } from "../../infra/db/index.ts";
 import { messages, runs, threads } from "../../infra/db/schema.ts";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { logError } from "../../shared/utils/logger.ts";
 import { affectedRowCount } from "../../shared/utils/affected-row-count.ts";
 import type { SelectOf } from "../../shared/types/drizzle-utils.ts";
 import type { Env } from "../../shared/types/index.ts";
+import type { SqlDatabaseBinding } from "../../shared/types/bindings.ts";
+import type { AgentUsage } from "../../application/services/agent/agent-models.ts";
+import type { ActiveRunStatus } from "../../application/services/run-notifier/terminal-transition.ts";
 import {
   AuthorizationError,
   NotFoundError,
@@ -301,6 +304,89 @@ export async function ensureRunLease(
     return err("Lease lost", 409);
   }
   return null;
+}
+
+/** Update executor progress using the supplied lease as a write fence. */
+export async function updateActiveRunStatus(
+  db: SqlDatabaseBinding,
+  runId: string,
+  totalUsage: AgentUsage,
+  status: ActiveRunStatus,
+  output?: string,
+  error?: string,
+  lease?: { serviceId?: string | null; leaseVersion?: number | null },
+): Promise<{ updated: boolean; leaseLost: boolean }> {
+  const drizzleDb = getDb(db);
+  const now = new Date().toISOString();
+
+  const leaseServiceId =
+    typeof lease?.serviceId === "string" && lease.serviceId.length > 0
+      ? lease.serviceId
+      : null;
+  const leaseVersion =
+    typeof lease?.leaseVersion === "number" ? lease.leaseVersion : null;
+
+  const updateData: {
+    status: string;
+    startedAt?: string;
+    output?: string;
+    error?: string;
+    usage: string;
+  } = {
+    status,
+    usage: JSON.stringify(totalUsage),
+  };
+
+  if (status === "running") {
+    updateData.startedAt = now;
+  }
+
+  if (output !== undefined) {
+    updateData.output = output;
+  }
+
+  if (error !== undefined) {
+    updateData.error = error;
+  }
+
+  // A terminal transition can win after the caller's initial lease check.
+  const conditions = [
+    eq(runs.id, runId),
+    sql`${runs.status} NOT IN ('completed', 'failed', 'cancelled')`,
+  ];
+  if (leaseServiceId !== null) {
+    conditions.push(eq(runs.serviceId, leaseServiceId));
+    if (leaseVersion !== null) {
+      conditions.push(eq(runs.leaseVersion, leaseVersion));
+    }
+  }
+
+  const result = await drizzleDb
+    .update(runs)
+    .set(updateData)
+    .where(and(...conditions));
+  const updated = affectedRowCount(result) > 0;
+  if (updated || leaseServiceId === null) {
+    return { updated, leaseLost: false };
+  }
+
+  // 0 rows with a lease present: distinguish a lost lease (the run was
+  // reclaimed under a new serviceId/leaseVersion) from a rejected state
+  // transition. The caller treats `updated: false` as a conflict even when the
+  // lease still matches, so terminal states cannot be overwritten.
+  const current = await drizzleDb
+    .select({
+      serviceId: runs.serviceId,
+      leaseVersion: runs.leaseVersion,
+    })
+    .from(runs)
+    .where(eq(runs.id, runId))
+    .get();
+  const leaseLost =
+    !current ||
+    current.serviceId !== leaseServiceId ||
+    (leaseVersion !== null && current.leaseVersion !== leaseVersion);
+  return { updated: false, leaseLost };
 }
 
 export async function handleHeartbeat(
