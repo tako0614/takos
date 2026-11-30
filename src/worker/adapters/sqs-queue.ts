@@ -11,7 +11,7 @@ import type {
   ConsumableQueue,
   LocalQueueName,
   LocalQueueRecord,
-} from "../local-platform/queue-runtime.ts";
+} from "../node-platform/bindings/queue/runtime.ts";
 import { logError } from "../shared/utils/logger.ts";
 
 export type SqsQueueConfig = {

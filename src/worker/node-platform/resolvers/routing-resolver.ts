@@ -8,8 +8,8 @@ import { createSyncResolverWithRedis } from "./resolver-factory.ts";
 import {
   createInMemoryRoutingStore,
   createPersistentRoutingStore,
-} from "../../local-platform/routing-store.ts";
-import { createRedisRoutingStore } from "../../local-platform/redis-bindings.ts";
+} from "../bindings/routing/local.ts";
+import { createRedisRoutingStore } from "../bindings/routing/redis.ts";
 import { clearL1, deleteL1 } from "../../application/services/routing/cache.ts";
 
 type ActiveRoutingStatus = "active" | "canary" | "rollback";

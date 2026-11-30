@@ -4,7 +4,7 @@ import type {
   ConsumableQueue,
   LocalQueueName,
   LocalQueueRecord,
-} from "../local-platform/queue-runtime.ts";
+} from "../node-platform/bindings/queue/runtime.ts";
 
 // ---------------------------------------------------------------------------
 // Config

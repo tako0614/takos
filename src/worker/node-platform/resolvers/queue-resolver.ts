@@ -7,13 +7,13 @@ import {
   createResolverWithRedis,
   type ResolverWithRedisConfig,
 } from "./resolver-factory.ts";
-import { createInMemoryQueue } from "../../local-platform/in-memory-bindings.ts";
-import { createPersistentQueue } from "../../local-platform/persistent-bindings.ts";
-import { createRedisQueue } from "../../local-platform/redis-bindings.ts";
+import { createInMemoryQueue } from "../bindings/queue/in-memory.ts";
+import { createPersistentQueue } from "../bindings/queue/persistent.ts";
+import { createRedisQueue } from "../bindings/queue/redis.ts";
 import {
   LOCAL_QUEUE_NAMES,
   type LocalQueueName,
-} from "../../local-platform/queue-runtime.ts";
+} from "../bindings/queue/runtime.ts";
 import { resolveGoogleCloudProjectFromProcess } from "../../platform/gcp-project.ts";
 
 // ---------------------------------------------------------------------------

@@ -1,9 +1,7 @@
 import type {
   DurableObjectNamespace,
   DurableObjectStub,
-} from "../shared/types/bindings.ts";
-
-export { createInMemoryQueue } from "./in-memory-queue.ts";
+} from "../../../shared/types/bindings.ts";
 
 export type InMemoryDurableObjectNamespace<
   TStub = DurableObjectStub,

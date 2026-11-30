@@ -1,5 +1,5 @@
-import type { MessageQueueBinding } from "../shared/types/bindings.ts";
-import type { LocalQueue, LocalQueueRecord } from "./queue-runtime.ts";
+import type { MessageQueueBinding } from "../../../shared/types/bindings.ts";
+import type { LocalQueue, LocalQueueRecord } from "./runtime.ts";
 
 export function createInMemoryQueue<T = unknown>(
   queueName = "takos-runs",
