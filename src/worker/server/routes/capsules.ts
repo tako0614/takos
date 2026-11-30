@@ -15,13 +15,15 @@ import {
   approveAndApplyInstallableAppCapsule,
   approveAndApplyInstallableAppRevision,
   deleteInstallableAppCapsule,
+  type InstallableAppUpstreamResponse,
+  type InstallableAppInstallConfig,
+} from "../../application/services/source/installable-app-install.ts";
+import {
   planInstallableAppCapsule,
   planInstallableAppRevision,
   TAKOSUMI_GIT_LIFECYCLE_IDEMPOTENCY_KEY_MAX_BYTES,
   type InstallableAppRevisionOperation,
-  type InstallableAppUpstreamResponse,
-  type InstallableAppInstallConfig,
-} from "../../application/services/source/installable-app-install.ts";
+} from "../../application/services/source/installable-app-plan-coordination.ts";
 import {
   listInstallableAppCapsuleServices,
   listInstallableAppCapsules,

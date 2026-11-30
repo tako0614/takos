@@ -53,6 +53,20 @@ export type InstallableAppUpstreamResponse = {
   body: Record<string, unknown> | null;
 };
 
+export function exactPlanReference(input: {
+  workspaceId?: string;
+  sourceId?: string;
+  capsuleId: string;
+  runId: string;
+}): Record<string, unknown> {
+  return {
+    ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    ...(input.sourceId ? { sourceId: input.sourceId } : {}),
+    capsuleId: input.capsuleId,
+    runId: input.runId,
+  };
+}
+
 export function readRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)

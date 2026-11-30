@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   applyInstallableAppCapsule,
   deleteInstallableAppCapsule,
-  planInstallableAppCapsule,
 } from "../installable-app-install.ts";
+import { planInstallableAppCapsule } from "../installable-app-plan-coordination.ts";
 import {
   listInstallableAppCapsules,
   listInstallableAppCapsulesWithServices,
