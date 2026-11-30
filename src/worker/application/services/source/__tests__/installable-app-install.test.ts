@@ -7,10 +7,12 @@ import {
   applyInstallableAppRevision,
   deleteInstallableAppCapsule,
   installableAppInstallDeps,
-  planInstallableAppCapsule,
-  planInstallableAppRevision,
   resolveInstallableAppInstallConfig,
 } from "../installable-app-install.ts";
+import {
+  planInstallableAppCapsule,
+  planInstallableAppRevision,
+} from "../installable-app-plan-coordination.ts";
 import {
   listInstallableAppCapsuleServices,
   listInstallableAppCapsules,

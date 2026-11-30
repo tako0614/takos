@@ -1,0 +1,821 @@
+import { BadGatewayError, BadRequestError } from "@takos/worker-platform-utils/errors";
+
+import {
+  takosumiInstallPlansPath,
+  takosumiCapsulePath,
+  takosumiCapsuleRevisionPlansPath,
+  takosumiInstallPlanPath,
+  takosumiInstallPlanReconcilePath,
+  takosumiRevisionPlanPath,
+  takosumiRevisionPlanReconcilePath,
+  takosumiRunPath,
+  takosumiStateVersionRollbackPlanPath,
+  takosumiWorkspaceInstallPlansPath,
+} from "../takosumi-control-paths.ts";
+import {
+  DEFAULT_ENVIRONMENT,
+  exactPlanReference,
+  fetchControlJson,
+  installableAppInstallDeps,
+  readRecord,
+  readString,
+  requireControlUrl,
+  type InstallableAppInstallConfig,
+  type InstallableAppUpstreamResponse,
+} from "./installable-app-upstream.ts";
+
+const INSTALL_PLAN_CREATE_MAX_ATTEMPTS = 3;
+const INSTALL_PLAN_RECONCILE_MAX_ATTEMPTS = 12;
+export const TAKOSUMI_GIT_LIFECYCLE_IDEMPOTENCY_KEY_MAX_BYTES = 256;
+
+export type InstallableAppSourceInput = {
+  gitUrl: string;
+  ref: string;
+  modulePath?: string;
+};
+
+export type InstallableAppPlanInput = InstallableAppSourceInput & {
+  workspaceId?: string;
+  appId?: string;
+  variables?: Record<string, unknown>;
+  /** Caller-provided key; every retry must reuse this logical operation key. */
+  idempotencyKey?: string;
+  authConnectionId?: string;
+  deploymentProfileKey?: string;
+  providerBindingConnectionIds?: Record<string, string>;
+};
+
+export type InstallableAppRevisionOperation = "upgrade" | "rollback";
+
+export type InstallableAppRevisionInput = {
+  workspaceId?: string;
+  capsuleId: string;
+  operation: InstallableAppRevisionOperation;
+  /** Git ref for upgrade, StateVersion id for rollback. */
+  ref: string;
+  /** Required for upgrade; rollback remains a StateVersion operation. */
+  idempotencyKey?: string;
+};
+
+function stableCapsuleName(input: InstallableAppPlanInput): string {
+  const candidate =
+    input.appId ?? new URL(input.gitUrl).pathname.split("/").pop();
+  const normalized = (candidate ?? "app")
+    .replace(/\.git$/iu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, 48);
+  return normalized || "app";
+}
+
+function sourceName(capsuleName: string): string {
+  return `${capsuleName}-source`.slice(0, 64);
+}
+
+function headerValue(headers: HeadersInit | undefined, name: string): string | null {
+  return new Headers(headers).get(name);
+}
+
+function containsControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function installPlanIdempotencyKey(
+  input: { idempotencyKey?: string },
+  config: InstallableAppInstallConfig,
+): string {
+  const key =
+    input.idempotencyKey ??
+    config.idempotencyKey ??
+    headerValue(config.headers, "Idempotency-Key");
+  if (!key) {
+    throw new BadRequestError(
+      "Idempotency-Key is required for a canonical Git lifecycle plan",
+    );
+  }
+  if (
+    key.length === 0 ||
+    key !== key.trim() ||
+    containsControlCharacter(key) ||
+    new TextEncoder().encode(key).byteLength >
+      TAKOSUMI_GIT_LIFECYCLE_IDEMPOTENCY_KEY_MAX_BYTES
+  ) {
+    throw new BadRequestError("idempotencyKey must be a bounded header value");
+  }
+  return key;
+}
+
+function assertSecretFreeInstallSourceUrl(value: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new BadRequestError("gitUrl must be an absolute Git URL");
+  }
+  const allowsGitUser = parsed.protocol === "ssh:" && parsed.username === "git";
+  if (parsed.password || (parsed.username && !allowsGitUser)) {
+    throw new BadRequestError(
+      "gitUrl must not include credentials; use authConnectionId",
+    );
+  }
+  if (parsed.search || parsed.hash) {
+    throw new BadRequestError(
+      "gitUrl must not include query or fragment credential material",
+    );
+  }
+}
+
+function assertInstallPlanInputsAreSecretFree(
+  input: InstallableAppPlanInput,
+): void {
+  if (input.variables && Object.keys(input.variables).length > 0) {
+    throw new BadRequestError(
+      "variables are not accepted by the canonical install-plan coordinator; declare install inputs in takosumi.json or a deployment profile",
+    );
+  }
+  assertSecretFreeInstallSourceUrl(input.gitUrl);
+}
+
+function installPlanCreateBody(
+  input: InstallableAppPlanInput,
+): Record<string, unknown> {
+  const capsuleName = stableCapsuleName(input);
+  const source = {
+    name: sourceName(capsuleName),
+    url: input.gitUrl,
+    ref: input.ref,
+    path: input.modulePath?.trim() || ".",
+    ...(input.authConnectionId
+      ? { authConnectionId: input.authConnectionId }
+      : {}),
+  };
+  const capsule = {
+    name: capsuleName,
+    environment: DEFAULT_ENVIRONMENT,
+  };
+  const options = {
+    ...(input.deploymentProfileKey
+      ? { deploymentProfileKey: input.deploymentProfileKey }
+      : {}),
+    ...(input.providerBindingConnectionIds
+      ? { providerBindingConnectionIds: input.providerBindingConnectionIds }
+      : {}),
+  };
+  return { source, capsule, options };
+}
+
+function isRetryableInstallPlanCreateStatus(status: number): boolean {
+  return [408, 425, 429, 500, 502, 503, 504].includes(status);
+}
+
+async function createPlanWithRetry(input: {
+  kind: "install" | "revision";
+  baseUrl: () => string;
+  path: () => string;
+  idempotencyKey: string;
+  body: string;
+  config: InstallableAppInstallConfig;
+}): Promise<InstallableAppUpstreamResponse> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < INSTALL_PLAN_CREATE_MAX_ATTEMPTS; attempt++) {
+    let result: InstallableAppUpstreamResponse;
+    try {
+      result = await fetchControlJson(
+        input.baseUrl(),
+        input.path(),
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": input.idempotencyKey },
+          body: input.body,
+        },
+        input.config,
+      );
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 >= INSTALL_PLAN_CREATE_MAX_ATTEMPTS) throw error;
+      await installableAppInstallDeps.sleep(Math.min(100 * 2 ** attempt, 500));
+      continue;
+    }
+    if (
+      !isRetryableInstallPlanCreateStatus(result.status) ||
+      attempt + 1 >= INSTALL_PLAN_CREATE_MAX_ATTEMPTS
+    ) {
+      return result;
+    }
+    await installableAppInstallDeps.sleep(Math.min(100 * 2 ** attempt, 500));
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new BadGatewayError(`Failed to create Takosumi ${input.kind} plan`);
+}
+
+async function createInstallPlan(
+  input: InstallableAppPlanInput,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  const idempotencyKey = installPlanIdempotencyKey(input, config);
+  const baseUrl = requireControlUrl(config);
+  const body = JSON.stringify({
+    ...(!input.workspaceId ? { mode: "attempt" } : {}),
+    ...installPlanCreateBody(input),
+  });
+  return await createPlanWithRetry({
+    kind: "install",
+    baseUrl: () => baseUrl,
+    path: () =>
+      input.workspaceId
+        ? takosumiWorkspaceInstallPlansPath(input.workspaceId)
+        : takosumiInstallPlansPath(),
+    idempotencyKey,
+    body,
+    config,
+  });
+}
+
+function installPlanRecord(
+  response: InstallableAppUpstreamResponse,
+): Record<string, unknown> {
+  const plan = readRecord(response.body?.installPlan);
+  if (!plan) throw new Error("Takosumi install-plan response is missing installPlan");
+  return plan;
+}
+
+function installPlanId(response: InstallableAppUpstreamResponse): string {
+  const id = readString(installPlanRecord(response).id);
+  if (!id) throw new Error("Takosumi install-plan response is missing id");
+  return id;
+}
+
+function assertInstallPlanIdentity(
+  response: InstallableAppUpstreamResponse,
+  expectedId: string,
+): void {
+  if (installPlanId(response) !== expectedId) {
+    throw new Error("Takosumi install-plan response has a different id");
+  }
+}
+
+function assertInstallPlanWorkspace(
+  response: InstallableAppUpstreamResponse,
+  expectedWorkspaceId: string | undefined,
+): void {
+  if (
+    expectedWorkspaceId &&
+    readString(installPlanRecord(response).workspaceId) !== expectedWorkspaceId
+  ) {
+    throw new Error("canonical install plan belongs to another Workspace");
+  }
+}
+
+function installPlanAction(
+  response: InstallableAppUpstreamResponse,
+): "reconcile" | "review_run" | "none" {
+  const action = readString(response.body?.nextAction);
+  if (action === "reconcile" || action === "review_run" || action === "none") {
+    return action;
+  }
+  throw new Error("Takosumi install-plan response has an invalid nextAction");
+}
+
+async function readInstallPlan(
+  installPlanId: string,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  return await fetchControlJson(
+    requireControlUrl(config),
+    takosumiInstallPlanPath(installPlanId),
+    { method: "GET" },
+    config,
+  );
+}
+
+function failedInstallPlanResponse(
+  response: InstallableAppUpstreamResponse,
+): InstallableAppUpstreamResponse {
+  return {
+    status: response.status >= 400 ? response.status : 409,
+    body: {
+      ...response.body,
+      error: "install_plan_failed",
+      message: "Takosumi could not produce a reviewable install Run",
+    },
+  };
+}
+
+function timedOutInstallPlanResponse(
+  response: InstallableAppUpstreamResponse,
+): InstallableAppUpstreamResponse {
+  return {
+    status: 409,
+    body: {
+      ...response.body,
+      error: "install_plan_timeout",
+      message: "Takosumi install plan did not reach a reviewable Run in time",
+    },
+  };
+}
+
+function installPlanSourceRecord(
+  plan: Record<string, unknown>,
+  workspaceId: string | undefined,
+  sourceId: string,
+): Record<string, unknown> {
+  const source = readRecord(plan.source) ?? {};
+  return {
+    id: sourceId,
+    ...(workspaceId ? { workspaceId } : {}),
+    name: readString(source.name),
+    url: readString(source.url),
+    defaultRef: readString(source.ref),
+    defaultPath: readString(source.path),
+    ...(readString(source.authConnectionId)
+      ? { authConnectionId: readString(source.authConnectionId) }
+      : {}),
+  };
+}
+
+function installPlanCapsuleRecord(
+  plan: Record<string, unknown>,
+  workspaceId: string | undefined,
+  sourceId: string,
+  capsuleId: string,
+): Record<string, unknown> {
+  const capsule = readRecord(plan.capsule) ?? {};
+  return {
+    id: capsuleId,
+    ...(workspaceId ? { workspaceId } : {}),
+    sourceId,
+    name: readString(capsule.name),
+    environment: readString(capsule.environment) ?? DEFAULT_ENVIRONMENT,
+  };
+}
+
+async function reviewInstallPlanRun(
+  response: InstallableAppUpstreamResponse,
+  initialStatus: number,
+  workspaceId: string | undefined,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  const plan = installPlanRecord(response);
+  const planWorkspaceId = readString(plan.workspaceId);
+  if (workspaceId && planWorkspaceId !== workspaceId) {
+    throw new Error("canonical install plan belongs to another Workspace");
+  }
+  const sourceId = readString(plan.sourceId);
+  const capsuleId = readString(plan.capsuleId);
+  const planRunId = readString(plan.planRunId);
+  if (!sourceId || !capsuleId || !planRunId) {
+    throw new Error(
+      "canonical install plan is reviewable without exact Source, Capsule, and Run references",
+    );
+  }
+  const runResponse = await fetchControlJson(
+    requireControlUrl(config),
+    takosumiRunPath(planRunId),
+    { method: "GET" },
+    config,
+  );
+  if (runResponse.status >= 400) return runResponse;
+  const run = readRecord(runResponse.body?.run);
+  if (!run) throw new Error("canonical Run response is missing run");
+  if (readString(run.id) !== planRunId) {
+    throw new Error("canonical Run reference does not match install plan");
+  }
+  if (workspaceId && readString(run.workspaceId) !== workspaceId) {
+    throw new Error("canonical Run belongs to another Workspace");
+  }
+  if (readString(run.capsuleId) !== capsuleId) {
+    throw new Error("canonical Run belongs to another Capsule");
+  }
+  if (run.sourceId !== undefined && readString(run.sourceId) !== sourceId) {
+    throw new Error("canonical Run belongs to another Source");
+  }
+  const sourceSnapshotId = readString(plan.sourceSnapshotId);
+  if (
+    sourceSnapshotId &&
+    run.sourceSnapshotId !== undefined &&
+    readString(run.sourceSnapshotId) !== sourceSnapshotId
+  ) {
+    throw new Error("canonical Run uses another Source snapshot");
+  }
+  const expected = exactPlanReference({
+    ...(workspaceId ? { workspaceId } : {}),
+    sourceId,
+    capsuleId,
+    runId: planRunId,
+  });
+  return {
+    status: initialStatus,
+    body: {
+      ...response.body,
+      run,
+      source: installPlanSourceRecord(plan, workspaceId, sourceId),
+      capsule: installPlanCapsuleRecord(
+        plan,
+        workspaceId,
+        sourceId,
+        capsuleId,
+      ),
+      expected,
+    },
+  };
+}
+
+function requireBodyRecord(
+  response: InstallableAppUpstreamResponse,
+  field: string,
+): Record<string, unknown> {
+  if (response.status >= 400) {
+    throw new Error(
+      `Takosumi ${field} request failed with HTTP ${response.status}`,
+    );
+  }
+  const value = readRecord(response.body?.[field]);
+  if (!value) throw new Error(`Takosumi response is missing ${field}`);
+  return value;
+}
+
+export async function planInstallableAppCapsule(
+  input: InstallableAppPlanInput,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  assertInstallPlanInputsAreSecretFree(input);
+  const created = await createInstallPlan(input, config);
+  if (created.status >= 400) return created;
+  const createdPlanId = installPlanId(created);
+  assertInstallPlanWorkspace(created, input.workspaceId);
+  return await settleReviewablePlan(
+    {
+      kind: "install",
+      id: createdPlanId,
+      initialStatus: created.status,
+      input,
+    },
+    config,
+  );
+}
+
+async function getCanonicalCapsule(
+  capsuleId: string,
+  workspaceId: string | undefined,
+  config: InstallableAppInstallConfig,
+): Promise<Record<string, unknown>> {
+  const result = await fetchControlJson(
+    requireControlUrl(config),
+    takosumiCapsulePath(capsuleId),
+    { method: "GET" },
+    config,
+  );
+  const capsule = requireBodyRecord(result, "capsule");
+  if (
+    readString(capsule.id) !== capsuleId ||
+    (workspaceId && readString(capsule.workspaceId) !== workspaceId)
+  ) {
+    throw new Error("canonical Capsule identity does not match this Workspace");
+  }
+  return capsule;
+}
+
+function revisionPlanRecord(
+  response: InstallableAppUpstreamResponse,
+): Record<string, unknown> {
+  const plan = readRecord(response.body?.revisionPlan);
+  if (!plan) {
+    throw new Error("Takosumi revision-plan response is missing revisionPlan");
+  }
+  if (readString(plan.operation) !== "revision") {
+    throw new Error("Takosumi revision-plan response has another operation");
+  }
+  return plan;
+}
+
+function revisionPlanId(response: InstallableAppUpstreamResponse): string {
+  const id = readString(revisionPlanRecord(response).id);
+  if (!id) throw new Error("Takosumi revision-plan response is missing id");
+  return id;
+}
+
+function assertRevisionPlanAuthority(
+  response: InstallableAppUpstreamResponse,
+  expected: { id: string; workspaceId?: string; capsuleId: string },
+): void {
+  const plan = revisionPlanRecord(response);
+  if (readString(plan.id) !== expected.id) {
+    throw new Error("Takosumi revision-plan response has a different id");
+  }
+  if (
+    expected.workspaceId &&
+    readString(plan.workspaceId) !== expected.workspaceId
+  ) {
+    throw new Error("canonical revision plan belongs to another Workspace");
+  }
+  if (readString(plan.capsuleId) !== expected.capsuleId) {
+    throw new Error("canonical revision plan belongs to another Capsule");
+  }
+  if (!readString(plan.sourceId) || !readString(plan.installConfigId)) {
+    throw new Error("canonical revision plan is missing pinned source authority");
+  }
+}
+
+function revisionPlanAction(
+  response: InstallableAppUpstreamResponse,
+): "reconcile" | "review_run" | "none" {
+  const action = readString(response.body?.nextAction);
+  if (action === "reconcile" || action === "review_run" || action === "none") {
+    return action;
+  }
+  throw new Error("Takosumi revision-plan response has an invalid nextAction");
+}
+
+async function createRevisionPlan(
+  input: InstallableAppRevisionInput,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  const idempotencyKey = installPlanIdempotencyKey(input, config);
+  const body = JSON.stringify({ ref: input.ref });
+  return await createPlanWithRetry({
+    kind: "revision",
+    baseUrl: () => requireControlUrl(config),
+    path: () => takosumiCapsuleRevisionPlansPath(input.capsuleId),
+    idempotencyKey,
+    body,
+    config,
+  });
+}
+
+async function readRevisionPlan(
+  revisionPlanId: string,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  return await fetchControlJson(
+    requireControlUrl(config),
+    takosumiRevisionPlanPath(revisionPlanId),
+    { method: "GET" },
+    config,
+  );
+}
+
+function failedRevisionPlanResponse(
+  response: InstallableAppUpstreamResponse,
+): InstallableAppUpstreamResponse {
+  return {
+    status: response.status >= 400 ? response.status : 409,
+    body: {
+      ...response.body,
+      error: "revision_plan_failed",
+      message: "Takosumi could not produce a reviewable revision Run",
+    },
+  };
+}
+
+function timedOutRevisionPlanResponse(
+  response: InstallableAppUpstreamResponse,
+): InstallableAppUpstreamResponse {
+  return {
+    status: 409,
+    body: {
+      ...response.body,
+      error: "revision_plan_timeout",
+      message: "Takosumi revision plan did not reach a reviewable Run in time",
+    },
+  };
+}
+
+async function reviewRevisionPlanRun(
+  response: InstallableAppUpstreamResponse,
+  initialStatus: number,
+  workspaceId: string | undefined,
+  capsuleId: string,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  const plan = revisionPlanRecord(response);
+  const planRunId = readString(plan.planRunId);
+  const sourceId = readString(plan.sourceId);
+  if (!planRunId || !sourceId) {
+    throw new Error(
+      "canonical revision plan is reviewable without exact Source and Run references",
+    );
+  }
+  const runResponse = await fetchControlJson(
+    requireControlUrl(config),
+    takosumiRunPath(planRunId),
+    { method: "GET" },
+    config,
+  );
+  if (runResponse.status >= 400) return runResponse;
+  const run = readRecord(runResponse.body?.run);
+  if (!run) throw new Error("canonical Run response is missing run");
+  if (readString(run.id) !== planRunId) {
+    throw new Error("canonical Run reference does not match revision plan");
+  }
+  if (workspaceId && readString(run.workspaceId) !== workspaceId) {
+    throw new Error("canonical Run belongs to another Workspace");
+  }
+  if (readString(run.capsuleId) !== capsuleId) {
+    throw new Error("canonical Run belongs to another Capsule");
+  }
+  if (run.sourceId !== undefined && readString(run.sourceId) !== sourceId) {
+    throw new Error("canonical Run belongs to another Source");
+  }
+  return {
+    status: initialStatus,
+    body: {
+      ...response.body,
+      run,
+      source: installPlanSourceRecord(plan, workspaceId, sourceId),
+      capsule: installPlanCapsuleRecord(
+        plan,
+        workspaceId,
+        sourceId,
+        capsuleId,
+      ),
+      expected: exactPlanReference({
+        workspaceId,
+        sourceId,
+        capsuleId,
+        runId: planRunId,
+      }),
+    },
+  };
+}
+
+type ReviewablePlan =
+  | {
+      kind: "install";
+      id: string;
+      initialStatus: number;
+      input: Pick<InstallableAppPlanInput, "workspaceId">;
+    }
+  | {
+      kind: "revision";
+      initialStatus: number;
+      authority: Parameters<typeof assertRevisionPlanAuthority>[1];
+      input: Pick<InstallableAppRevisionInput, "workspaceId" | "capsuleId">;
+    };
+
+function assertPlanAuthority(
+  response: InstallableAppUpstreamResponse,
+  plan: ReviewablePlan,
+): void {
+  if (plan.kind === "install") {
+    assertInstallPlanIdentity(response, plan.id);
+    assertInstallPlanWorkspace(response, plan.input.workspaceId);
+  } else {
+    assertRevisionPlanAuthority(response, plan.authority);
+  }
+}
+
+function planAction(
+  response: InstallableAppUpstreamResponse,
+  plan: ReviewablePlan,
+): "reconcile" | "review_run" | "none" {
+  return plan.kind === "install"
+    ? installPlanAction(response)
+    : revisionPlanAction(response);
+}
+
+async function readPlan(
+  plan: ReviewablePlan,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  return plan.kind === "install"
+    ? await readInstallPlan(plan.id, config)
+    : await readRevisionPlan(plan.authority.id, config);
+}
+
+async function reviewPlanRun(
+  response: InstallableAppUpstreamResponse,
+  plan: ReviewablePlan,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  return plan.kind === "install"
+    ? await reviewInstallPlanRun(
+        response,
+        plan.initialStatus,
+        plan.input.workspaceId,
+        config,
+      )
+    : await reviewRevisionPlanRun(
+        response,
+        plan.initialStatus,
+        plan.input.workspaceId,
+        plan.input.capsuleId,
+        config,
+      );
+}
+
+async function settleReviewablePlan(
+  plan: ReviewablePlan,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  let observed = await readPlan(plan, config);
+  if (observed.status >= 400) return observed;
+  assertPlanAuthority(observed, plan);
+
+  for (
+    let attempt = 0;
+    attempt < INSTALL_PLAN_RECONCILE_MAX_ATTEMPTS;
+    attempt += 1
+  ) {
+    const action = planAction(observed, plan);
+    if (action === "review_run") {
+      return await reviewPlanRun(observed, plan, config);
+    }
+    if (action === "none") {
+      return plan.kind === "install"
+        ? failedInstallPlanResponse(observed)
+        : failedRevisionPlanResponse(observed);
+    }
+
+    const reconciled = await fetchControlJson(
+      requireControlUrl(config),
+      plan.kind === "install"
+        ? takosumiInstallPlanReconcilePath(plan.id)
+        : takosumiRevisionPlanReconcilePath(plan.authority.id),
+      { method: "POST", body: "{}" },
+      config,
+    );
+    if (reconciled.status >= 400) return reconciled;
+    assertPlanAuthority(reconciled, plan);
+    observed = reconciled;
+    if (planAction(observed, plan) === "review_run") {
+      return await reviewPlanRun(observed, plan, config);
+    }
+    if (planAction(observed, plan) === "none") {
+      return plan.kind === "install"
+        ? failedInstallPlanResponse(observed)
+        : failedRevisionPlanResponse(observed);
+    }
+    if (attempt + 1 >= INSTALL_PLAN_RECONCILE_MAX_ATTEMPTS) break;
+    await installableAppInstallDeps.sleep(Math.min(50 * (attempt + 1), 250));
+    observed = await readPlan(plan, config);
+    if (observed.status >= 400) return observed;
+    assertPlanAuthority(observed, plan);
+  }
+  return plan.kind === "install"
+    ? timedOutInstallPlanResponse(observed)
+    : timedOutRevisionPlanResponse(observed);
+}
+
+async function planInstallableAppUpgrade(
+  input: InstallableAppRevisionInput,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  const created = await createRevisionPlan(input, config);
+  if (created.status >= 400) return created;
+  const createdPlanId = revisionPlanId(created);
+  const authority = {
+    id: createdPlanId,
+    workspaceId: input.workspaceId,
+    capsuleId: input.capsuleId,
+  };
+  assertRevisionPlanAuthority(created, authority);
+  return await settleReviewablePlan(
+    {
+      kind: "revision",
+      initialStatus: created.status,
+      authority,
+      input,
+    },
+    config,
+  );
+}
+
+export async function planInstallableAppRevision(
+  input: InstallableAppRevisionInput,
+  config: InstallableAppInstallConfig,
+): Promise<InstallableAppUpstreamResponse> {
+  if (input.operation === "upgrade") {
+    return await planInstallableAppUpgrade(input, config);
+  }
+  if (input.operation === "rollback") {
+    await getCanonicalCapsule(input.capsuleId, input.workspaceId, config);
+    const rollback = await fetchControlJson(
+      requireControlUrl(config),
+      takosumiStateVersionRollbackPlanPath(input.ref),
+      { method: "POST", body: "{}" },
+      config,
+    );
+    if (rollback.status >= 400) return rollback;
+    const runId = readString(readRecord(rollback.body?.run)?.id);
+    if (!runId) throw new Error("rollback plan response is missing run.id");
+    return {
+      status: rollback.status,
+      body: {
+        ...rollback.body,
+        expected: exactPlanReference({
+          workspaceId: input.workspaceId,
+          capsuleId: input.capsuleId,
+          runId,
+        }),
+      },
+    };
+  }
+
+  throw new BadRequestError("unsupported Capsule revision operation");
+}

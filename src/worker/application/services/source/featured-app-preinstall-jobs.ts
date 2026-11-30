@@ -41,10 +41,8 @@ import {
   resolveFeaturedAppCatalogForBootstrap,
   resolveFeaturedAppInstallConfig,
 } from "./featured-app-resolution.ts";
-import {
-  applyInstallableAppCapsule,
-  planInstallableAppCapsule,
-} from "./installable-app-install.ts";
+import { applyInstallableAppCapsule } from "./installable-app-install.ts";
+import { planInstallableAppCapsule } from "./installable-app-plan-coordination.ts";
 
 function nextRetryAt(timestamp: string, attempts: number): string {
   const base = Date.parse(timestamp);
