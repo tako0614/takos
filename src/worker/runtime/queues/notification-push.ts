@@ -15,9 +15,9 @@ import {
 } from "./notification-push-policy.ts";
 import { isPushSupportedNotificationType } from "../../application/services/notifications/notification-models.ts";
 import {
-  getNotificationPreferences,
+  ensureAndGetNotificationPreferences,
   isNotificationsMuted,
-} from "../../application/services/notifications/service.ts";
+} from "../../application/services/notifications/notification-preferences.ts";
 import {
   markNotificationPushOutboxDone,
   recordNotificationPushOutboxEnqueued,
@@ -114,7 +114,7 @@ export async function handleNotificationPushQueue(
       // after notification creation. Re-evaluate the recipient's current
       // preference and mute state so a later opt-out is authoritative.
       const [preferences, muted] = await Promise.all([
-        getNotificationPreferences(env.DB, body.userId),
+        ensureAndGetNotificationPreferences(env.DB, body.userId),
         isNotificationsMuted(env.DB, body.userId),
       ]);
       if (!preferences[notification.type].push || muted) {

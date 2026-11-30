@@ -13,11 +13,10 @@ import {
 } from "../notification-models.ts";
 import { createRunTerminalNotification } from "../run-terminal.ts";
 import {
-  createNotification,
-  ensureNotificationPreferences,
-  getNotificationPreferences,
+  ensureAndGetNotificationPreferences,
   updateNotificationPreferences,
-} from "../service.ts";
+} from "../notification-preferences.ts";
+import { createNotification } from "../service.ts";
 
 async function freshDb(): Promise<Database> {
   const client = createClient({ url: ":memory:" });
@@ -208,7 +207,7 @@ test("filling missing defaults never overwrites an existing push opt-out", async
     updatedAt: timestamp,
   });
 
-  await ensureNotificationPreferences(db as never, "user-1");
+  await ensureAndGetNotificationPreferences(db as never, "user-1");
 
   const push = await db
     .select({ enabled: schema.notificationPreferences.enabled })
@@ -236,7 +235,7 @@ test("historical and direct service preferences cannot enable push outside Agent
     updatedAt: timestamp,
   });
 
-  const historical = await getNotificationPreferences(db as never, "user-1");
+  const historical = await ensureAndGetNotificationPreferences(db as never, "user-1");
   expect(historical["workspace.invite"].push).toBe(false);
   const storedHistorical = await db
     .select({ enabled: schema.notificationPreferences.enabled })

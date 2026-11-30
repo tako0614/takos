@@ -15,15 +15,17 @@ import {
 import { parsePagination } from "../../../shared/utils/index.ts";
 import { zValidator } from "../zod-validator.ts";
 import {
-  getNotificationPreferences,
-  getNotificationsMutedUntil,
   getUnreadCount,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+} from "../../../application/services/notifications/service.ts";
+import {
+  ensureAndGetNotificationPreferences,
+  getNotificationsMutedUntil,
   setNotificationsMutedUntil,
   updateNotificationPreferences,
-} from "../../../application/services/notifications/service.ts";
+} from "../../../application/services/notifications/notification-preferences.ts";
 import {
   registerNotificationPusher,
   unregisterNotificationPusher,
@@ -229,7 +231,7 @@ export default new Hono<{ Bindings: Env; Variables: BaseVariables }>()
   // GET /api/notifications/preferences
   .get("/notifications/preferences", async (c) => {
     const user = c.get("user");
-    const prefs = await getNotificationPreferences(c.env.DB, user.id);
+    const prefs = await ensureAndGetNotificationPreferences(c.env.DB, user.id);
     return c.json({
       types: NOTIFICATION_TYPES,
       channels: NOTIFICATION_CHANNELS,
