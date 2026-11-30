@@ -1,11 +1,9 @@
 // Public DTO contract surface consumed by the web SPA via the
 // `takos-api-contract/shared/types` alias.
 //
-// This barrel re-exports the DTO subset the browser SPA uses. Run, User and
-// Workspace DTOs live in adjacent shared contract modules. The remaining
-// DTOs are forwarded from Worker modules. Add a symbol below only when the
-// SPA needs it. Bindings, environment and other internal runtime types belong
-// in the Worker.
+// This barrel re-exports the DTO subset the browser SPA uses. Memory and
+// Reminder come from the Worker. The other DTOs live in adjacent shared
+// contract modules. Add a symbol below only when the SPA needs it.
 
 export type {
   AgentTaskBase,
@@ -13,7 +11,7 @@ export type {
   AgentTaskResumeTarget,
   AgentTaskRunSummary,
   AgentTaskStatus,
-} from "../../../../worker/shared/types/agent-tasks.ts";
+} from "../agent-task-types.ts";
 
 export type { User } from "../user-types.ts";
 
@@ -38,7 +36,7 @@ export {
 export type {
   SpaceStorageFile,
   SpaceStorageFileType,
-} from "../../../../worker/shared/types/storage.ts";
+} from "../storage-types.ts";
 
 export type {
   ThreadHistoryArtifactSummary,
@@ -49,13 +47,13 @@ export type {
   ThreadHistoryResponse,
   ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
-} from "../../../../worker/shared/types/thread-history.ts";
+} from "../thread-history-types.ts";
 
 export type {
   Message,
   Thread,
-} from "../../../../worker/shared/types/threads.ts";
+} from "../thread-types.ts";
 
 export type {
   ThreadShareRecord,
-} from "../../../../worker/shared/types/thread-shares.ts";
+} from "../thread-share-types.ts";
