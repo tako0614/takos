@@ -1,12 +1,10 @@
 // Public DTO contract surface consumed by the web SPA via the
 // `takos-api-contract/shared/types` alias.
 //
-// This barrel re-exports the DTO subset the browser SPA actually imports,
-// owned by the worker copies under src/worker/shared/types/ (the runtime-type
-// owner). Worker-internal runtime shapes (bindings.ts, env.ts, drizzle-utils,
-// queue internals, routing, api-scopes) are intentionally NOT re-exported here
-// so worker secrets / Cloudflare binding types never leak onto a
-// browser-consumed contract. Add a symbol below only when the SPA needs it.
+// This barrel re-exports the DTO subset the browser SPA uses. Run DTOs live
+// in ../run-types.ts. The other DTOs are forwarded from Worker modules.
+// Add a symbol below only when the SPA needs it. Bindings, environment and
+// other internal runtime types belong in the Worker.
 
 export type {
   AgentTaskBase,
@@ -26,7 +24,7 @@ export type {
 export type {
   Run,
   ToolExecution,
-} from "../../../../worker/shared/types/runs.ts";
+} from "../run-types.ts";
 
 export type { Space } from "../../../../worker/shared/types/spaces.ts";
 export {
