@@ -1,10 +1,6 @@
-export type ArtifactType =
-  | "code"
-  | "config"
-  | "doc"
-  | "patch"
-  | "report"
-  | "other";
+import type { ArtifactType } from "../../../contracts/public/shared/artifact-types.ts";
+
+export type { ArtifactType } from "../../../contracts/public/shared/artifact-types.ts";
 
 export interface Artifact {
   id: string;

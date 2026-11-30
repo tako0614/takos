@@ -1,18 +1,19 @@
 import type { Hono } from "hono";
 import type { Space } from "./shared/workspace-types.ts";
-import type { SpaceStorageFile } from "../../worker/shared/types/storage.ts";
+import type { SpaceStorageFile } from "./shared/storage-types.ts";
 import type {
   AgentTask,
   AgentTaskPriority,
   AgentTaskStatus,
-} from "../../worker/shared/types/agent-tasks.ts";
-import type { Message, Thread, ThreadShareRecord } from "./shared/types/index.ts";
+} from "./shared/agent-task-types.ts";
+import type { Message, Thread } from "./shared/thread-types.ts";
+import type { ThreadShareRecord } from "./shared/thread-share-types.ts";
 import type {
   ThreadHistoryQuery,
   ThreadHistoryResponse,
-} from "../../worker/shared/types/thread-history.ts";
+} from "./shared/thread-history-types.ts";
 
-export type { ThreadShareRecord } from "./shared/types/index.ts";
+export type { ThreadShareRecord } from "./shared/thread-share-types.ts";
 
 export type ApiVariables = Record<string, unknown>;
 
