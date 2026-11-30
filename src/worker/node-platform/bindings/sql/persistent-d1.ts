@@ -441,35 +441,19 @@ export async function createSqliteSqlDatabase(
   return db;
 }
 
-export async function createPostgresSqlDatabase(
-  connectionString: string,
-  migrationsDirOverride?: string,
-): Promise<ServerSqlDatabase> {
-  const pool = new Pool({ connectionString });
-  const migrationsDir = migrationsDirOverride ?? path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "..",
-    "..",
-    "..",
-    "..",
-    "..",
-    "apps",
-    "control",
-    "db",
-    "migrations",
-  );
-  await ensureServerPostgresMigrations(pool, migrationsDir);
-  await ensurePostgresAccountsTableShape(pool);
-  await ensurePostgresRunsTableShape(pool);
-  // A transaction (BEGIN..COMMIT) must execute on a single dedicated
-  // `PoolClient`, because `pool.query()` may hand out a different backend
-  // connection per call. While a transaction is open we hold an exclusive
-  // serialization gate so that *only* the transaction owner's statements reach
-  // the dedicated client; every other (transactional or non-transactional)
-  // caller is parked in the gate queue and resumes once the transaction ends.
-  // Non-transactional queries run on the pool, never on the transaction client,
-  // so they can never observe or join an in-flight transaction.
+function createPostgresTransactionRunner(
+  pool: Pool,
+  queryOutsideTransaction: (
+    query: string,
+    values: unknown[],
+  ) => Promise<QueryResult<Record<string, unknown>>>,
+  scope?: {
+    prepareSession: (client: PoolClient) => Promise<void>;
+    servedBy: string;
+  },
+) {
+  const adapter = scope ? "schema-scoped Postgres" : "Postgres";
+  const rollbackPrefix = scope ? "schema-scoped " : "";
   const gate = createSerializationGate();
   let activeTransactionClient: PoolClient | null = null;
   let releaseGate: (() => void) | null = null;
@@ -490,7 +474,7 @@ export async function createPostgresSqlDatabase(
       // slot. Surface loudly rather than silently sharing a connection.
       release();
       throw new Error(
-        "transaction_in_progress: a transaction client is still bound while a new BEGIN acquired the gate on this Postgres adapter",
+        `transaction_in_progress: a transaction client is still bound while a new BEGIN acquired the gate on this ${adapter} adapter`,
       );
     }
     // Release the serialization gate if acquiring a connection fails — otherwise
@@ -506,6 +490,7 @@ export async function createPostgresSqlDatabase(
     activeTransactionClient = client;
     releaseGate = release;
     try {
+      if (scope) await scope.prepareSession(client);
       return await client.query(normalized, values);
     } catch (error) {
       finishTransaction();
@@ -547,9 +532,8 @@ export async function createPostgresSqlDatabase(
       return beginTransaction(normalized, values);
     }
 
-    // Statements issued while we hold the gate belong to the transaction owner
-    // (all other callers are blocked in the gate queue on the single-threaded
-    // event loop), so route them to the dedicated transaction client.
+    // Outer binding calls use the published client while a transaction is active.
+    // This also lets callbacks that close over the binding use the same client.
     if (activeTransactionClient) {
       const client = activeTransactionClient;
       try {
@@ -561,10 +545,13 @@ export async function createPostgresSqlDatabase(
       } catch (error) {
         if (transactionKind === "commit") {
           await client.query("ROLLBACK").catch((e: unknown) => {
-            logWarn("ROLLBACK failed after transaction error (non-critical)", {
-              module: "persistent-d1",
-              error: e instanceof Error ? e.message : String(e),
-            });
+            logWarn(
+              `ROLLBACK failed after ${rollbackPrefix}transaction error (non-critical)`,
+              {
+                module: "persistent-d1",
+                error: e instanceof Error ? e.message : String(e),
+              },
+            );
           });
         }
         finishTransaction();
@@ -572,41 +559,16 @@ export async function createPostgresSqlDatabase(
       }
     }
 
-    // Non-transactional query: take the gate momentarily so it waits for any
-    // open transaction to finish, then run on the pool (its own connection).
+    // Ordinary queries that arrive before a transaction publishes its client
+    // enter the gate queue and use the variant's own non-transactional path.
     const release = await gate.acquire();
     try {
-      return await pool.query(normalized, values);
+      return await queryOutsideTransaction(normalized, values);
     } finally {
       release();
     }
   }
 
-  const runStatement = <T = Record<string, unknown>>(
-    statement: SqlPreparedStatementBinding,
-  ) => statement.run<T>();
-  const session = {
-    prepare(query: string) {
-      return createPostgresPreparedStatement({ query: runQuery }, query);
-    },
-    batch: createSequentialBatch(runStatement),
-    getBookmark() {
-      return null;
-    },
-  };
-
-  // Explicit transaction entry point (DQ1 fix, Option A). Unlike the flag-based
-  // `runQuery` routing, this acquires the serialization gate EXCLUSIVELY for the
-  // whole callback and runs BEGIN / the callback / COMMIT on one dedicated
-  // `PoolClient`. Because the gate is held for the entire transaction, no other
-  // caller can observe or join the open transaction: concurrent BEGINs and
-  // non-transactional queries park in the gate queue until COMMIT/ROLLBACK.
-  //
-  // `activeTransactionClient` is also set so statements issued against this same
-  // adapter binding from inside the callback (e.g. via a drizzle client wrapping
-  // `db.prepare(...)`) are routed to the dedicated client by the existing
-  // `runQuery` path. Those statements never release the gate, so the critical
-  // section stays exclusive end-to-end.
   async function withTransaction<T>(
     cb: (tx: SqlTransactionSessionBinding) => Promise<T>,
   ): Promise<T> {
@@ -614,7 +576,7 @@ export async function createPostgresSqlDatabase(
     if (activeTransactionClient) {
       release();
       throw new Error(
-        "transaction_in_progress: a transaction client is still bound while withTransaction acquired the gate on this Postgres adapter",
+        `transaction_in_progress: a transaction client is still bound while withTransaction acquired the gate on this ${adapter} adapter`,
       );
     }
     // Release the serialization gate if acquiring a connection fails — otherwise
@@ -638,7 +600,12 @@ export async function createPostgresSqlDatabase(
     ) => statement.run<T>();
     const tx: SqlTransactionSessionBinding = {
       prepare(query: string) {
-        return createPostgresPreparedStatement(txRunner, query);
+        return createPostgresPreparedStatement(
+          txRunner,
+          query,
+          [],
+          scope?.servedBy,
+        );
       },
       batch: createSequentialBatch(txRunStatement),
       async exec(query: string) {
@@ -649,16 +616,20 @@ export async function createPostgresSqlDatabase(
     };
     inExplicitTx = true;
     try {
+      if (scope) await scope.prepareSession(client);
       await client.query("BEGIN");
       const result = await cb(tx);
       await client.query("COMMIT");
       return result;
     } catch (error) {
       await client.query("ROLLBACK").catch((e: unknown) => {
-        logWarn("ROLLBACK failed after withTransaction error (non-critical)", {
-          module: "persistent-d1",
-          error: e instanceof Error ? e.message : String(e),
-        });
+        logWarn(
+          `ROLLBACK failed after ${rollbackPrefix}withTransaction error (non-critical)`,
+          {
+            module: "persistent-d1",
+            error: e instanceof Error ? e.message : String(e),
+          },
+        );
       });
       throw error;
     } finally {
@@ -669,6 +640,48 @@ export async function createPostgresSqlDatabase(
       release();
     }
   }
+
+  return { runQuery, withTransaction };
+}
+
+export async function createPostgresSqlDatabase(
+  connectionString: string,
+  migrationsDirOverride?: string,
+): Promise<ServerSqlDatabase> {
+  const pool = new Pool({ connectionString });
+  const migrationsDir = migrationsDirOverride ?? path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
+    "..",
+    "..",
+    "..",
+    "..",
+    "apps",
+    "control",
+    "db",
+    "migrations",
+  );
+  await ensureServerPostgresMigrations(pool, migrationsDir);
+  await ensurePostgresAccountsTableShape(pool);
+  await ensurePostgresRunsTableShape(pool);
+  const { runQuery, withTransaction } = createPostgresTransactionRunner(
+    pool,
+    (query, values) => pool.query(query, values),
+  );
+
+  const runStatement = <T = Record<string, unknown>>(
+    statement: SqlPreparedStatementBinding,
+  ) => statement.run<T>();
+  const session = {
+    prepare(query: string) {
+      return createPostgresPreparedStatement({ query: runQuery }, query);
+    },
+    batch: createSequentialBatch(runStatement),
+    getBookmark() {
+      return null;
+    },
+  };
 
   const db: ServerSqlDatabase = {
     prepare(query: string) {
@@ -794,59 +807,6 @@ export async function createSchemaScopedPostgresSqlDatabase(
     await client.query(`SET search_path TO ${quotedSchema}`);
   }
 
-  // Same serialization model as createPostgresSqlDatabase: a transaction holds
-  // an exclusive gate and runs on a dedicated PoolClient (with search_path set
-  // to the scoped schema); concurrent callers park in the gate queue. This
-  // prevents unrelated statements from leaking into an open transaction on a
-  // shared connection. See the gate rationale on createSerializationGate.
-  const gate = createSerializationGate();
-  let activeTransactionClient: PoolClient | null = null;
-  let releaseGate: (() => void) | null = null;
-  // See createPostgresSqlDatabase: true only inside an explicit withTransaction()
-  // scope, where `runQuery` must reject raw transaction-control SQL.
-  let inExplicitTx = false;
-
-  async function beginTransaction(
-    normalized: string,
-    values: unknown[],
-  ): Promise<QueryResult<Record<string, unknown>>> {
-    const release = await gate.acquire();
-    if (activeTransactionClient) {
-      release();
-      throw new Error(
-        "transaction_in_progress: a transaction client is still bound while a new BEGIN acquired the gate on this schema-scoped Postgres adapter",
-      );
-    }
-    // Release the serialization gate if acquiring a connection fails — otherwise
-    // the gate (taken just above) leaks and the whole adapter deadlocks: every
-    // later runQuery/withTransaction/beginTransaction blocks forever on acquire().
-    let client: PoolClient;
-    try {
-      client = await pool.connect();
-    } catch (error) {
-      release();
-      throw error;
-    }
-    activeTransactionClient = client;
-    releaseGate = release;
-    try {
-      await applyScopedSession(client);
-      return await client.query(normalized, values);
-    } catch (error) {
-      finishTransaction();
-      throw error;
-    }
-  }
-
-  function finishTransaction(): void {
-    const client = activeTransactionClient;
-    const release = releaseGate;
-    activeTransactionClient = null;
-    releaseGate = null;
-    client?.release();
-    release?.();
-  }
-
   async function withScopedClient<T>(
     run: (client: PoolClient) => Promise<T>,
   ): Promise<T> {
@@ -859,65 +819,14 @@ export async function createSchemaScopedPostgresSqlDatabase(
     }
   }
 
-  async function runQuery(
-    queryText: string,
-    values: unknown[] = [],
-  ): Promise<QueryResult<Record<string, unknown>>> {
-    const normalized = normalizePostgresSql(queryText);
-    const transactionKind = isExactTransactionControlSql(normalized)
-      ? classifyTransactionSql(normalized)
-      : null;
-
-    // An explicit withTransaction() scope owns the gate + dedicated client; raw
-    // transaction-control SQL routed through the adapter here would self-deadlock
-    // (a BEGIN re-acquires the already-held gate) or double-release (a COMMIT/
-    // ROLLBACK frees the client + gate the bracket still owns). Fail loudly — the
-    // callback must issue statements via the `tx` binding, not the outer adapter.
-    if (inExplicitTx && transactionKind !== null) {
-      throw new Error(
-        `transaction_control_in_explicit_tx: ${transactionKind} is not allowed ` +
-          `through the adapter inside withTransaction(); use the tx binding`,
-      );
-    }
-
-    if (transactionKind === "begin") {
-      return beginTransaction(normalized, values);
-    }
-
-    if (activeTransactionClient) {
-      const client = activeTransactionClient;
-      try {
-        const result = await client.query(normalized, values);
-        if (transactionKind === "commit" || transactionKind === "rollback") {
-          finishTransaction();
-        }
-        return result;
-      } catch (error) {
-        if (transactionKind === "commit") {
-          await client.query("ROLLBACK").catch((e: unknown) => {
-            logWarn(
-              "ROLLBACK failed after schema-scoped transaction error (non-critical)",
-              {
-                module: "persistent-d1",
-                error: e instanceof Error ? e.message : String(e),
-              },
-            );
-          });
-        }
-        finishTransaction();
-        throw error;
-      }
-    }
-
-    const release = await gate.acquire();
-    try {
-      return await withScopedClient((client) =>
-        client.query(normalized, values)
-      );
-    } finally {
-      release();
-    }
-  }
+  const { runQuery, withTransaction } = createPostgresTransactionRunner(
+    pool,
+    (query, values) => withScopedClient((client) => client.query(query, values)),
+    {
+      prepareSession: applyScopedSession,
+      servedBy: `portable-postgres:${schemaName}`,
+    },
+  );
 
   const runStatement = <T = Record<string, unknown>>(
     statement: SqlPreparedStatementBinding,
@@ -936,82 +845,6 @@ export async function createSchemaScopedPostgresSqlDatabase(
       return null;
     },
   };
-
-  // Schema-scoped variant of the DQ1 fix. Identical exclusive-gate model to
-  // createPostgresSqlDatabase, with `search_path` pinned to the scoped schema on
-  // the dedicated client before BEGIN so transactional statements resolve
-  // against the same schema as the non-transactional path.
-  async function withTransaction<T>(
-    cb: (tx: SqlTransactionSessionBinding) => Promise<T>,
-  ): Promise<T> {
-    const release = await gate.acquire();
-    if (activeTransactionClient) {
-      release();
-      throw new Error(
-        "transaction_in_progress: a transaction client is still bound while withTransaction acquired the gate on this schema-scoped Postgres adapter",
-      );
-    }
-    // Release the serialization gate if acquiring a connection fails — otherwise
-    // the gate (taken just above) leaks and the whole adapter deadlocks: every
-    // later runQuery/withTransaction/beginTransaction blocks forever on acquire().
-    let client: PoolClient;
-    try {
-      client = await pool.connect();
-    } catch (error) {
-      release();
-      throw error;
-    }
-    activeTransactionClient = client;
-    releaseGate = release;
-    const txRunner: PostgresRunner = {
-      query: (queryText, values = []) =>
-        client.query(normalizePostgresSql(queryText), values),
-    };
-    const txRunStatement = <T = Record<string, unknown>>(
-      statement: SqlPreparedStatementBinding,
-    ) => statement.run<T>();
-    const tx: SqlTransactionSessionBinding = {
-      prepare(query: string) {
-        return createPostgresPreparedStatement(
-          txRunner,
-          query,
-          [],
-          `portable-postgres:${schemaName}`,
-        );
-      },
-      batch: createSequentialBatch(txRunStatement),
-      async exec(query: string) {
-        const startedAt = Date.now();
-        await txRunner.query(query);
-        return { count: 0, duration: Date.now() - startedAt };
-      },
-    };
-    inExplicitTx = true;
-    try {
-      await applyScopedSession(client);
-      await client.query("BEGIN");
-      const result = await cb(tx);
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
-      await client.query("ROLLBACK").catch((e: unknown) => {
-        logWarn(
-          "ROLLBACK failed after schema-scoped withTransaction error (non-critical)",
-          {
-            module: "persistent-d1",
-            error: e instanceof Error ? e.message : String(e),
-          },
-        );
-      });
-      throw error;
-    } finally {
-      inExplicitTx = false;
-      activeTransactionClient = null;
-      releaseGate = null;
-      client.release();
-      release();
-    }
-  }
 
   const db: ServerSqlDatabase = {
     prepare(query: string) {
