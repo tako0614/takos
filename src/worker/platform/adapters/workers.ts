@@ -40,7 +40,7 @@ function createInProcessExecutorHostBinding(
   return {
     async fetch(input: RequestInfo | URL, init?: RequestInit) {
       const { default: executorHost } =
-        await import("../../runtime/container-hosts/executor-host.ts");
+        await import("../../runtime/container-hosts/executor-host-handler.ts");
       // TAKOS_AGENT_CONTROL_RPC_BASE_URL keeps its dedicated env first, then
       // falls back to the shared container-host base URL.
       return executorHost.fetch(new Request(input, init), {

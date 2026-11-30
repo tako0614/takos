@@ -50,7 +50,7 @@ import {
   getPlatformConfig,
   getPlatformServices,
 } from "./platform/accessors.ts";
-import executorHostHandler from "./runtime/container-hosts/executor-host.ts";
+import executorHostHandler from "./runtime/container-hosts/executor-host-handler.ts";
 import {
   convergeSchemaInBackground,
   guardRequestSchema,

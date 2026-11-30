@@ -86,6 +86,33 @@ test("local Web uses the shared factory while the Workers facade keeps its singl
   assertEquals(createWebApp(), webApp);
 });
 
+test("neutral Web starts without loading Cloudflare executor classes", async () => {
+  const program = `
+    Bun.plugin({
+      name: "deny Cloudflare executor class modules",
+      setup(build) {
+        build.onLoad(
+          { filter: /\\/container-hosts\\/(executor-host|container-runtime)\\.ts$/ },
+          () => { throw new Error("Neutral Web loaded a Cloudflare executor class"); }
+        );
+      },
+    });
+    const { webApp } = await import("./src/worker/web-core.ts");
+    if (webApp.routes.length === 0) throw new Error("Web routes are missing");
+  `;
+  const child = Bun.spawn([process.execPath, "-e", program], {
+    cwd: takosRoot,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const [exitCode, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+  ]);
+  assertEquals(exitCode, 0, stderr);
+});
+
 test("local background Worker uses the neutral factory while Workers keep the default facade", async () => {
   const local = await read("local-platform/worker.ts", sourcePackageRoot);
   const core = await read("runtime/worker/runtime-factory.ts", sourcePackageRoot);
