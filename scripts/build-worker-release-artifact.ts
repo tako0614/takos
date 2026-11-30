@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { hash as blake3 } from "blake3-wasm";
+import { SEMVER_TAG, type WorkerArtifactManifest } from "./worker-artifact-descriptor.ts";
 
 type Options = {
   bundleDir: string;
@@ -118,7 +119,7 @@ export async function buildWorkerReleaseArtifact(options: Options) {
       assetManifest: "asset-manifest.json",
       containerImages,
       manifestUrl,
-    };
+    } satisfies WorkerArtifactManifest;
     await writeFile(
       join(outputDir, "takos-artifact.json"),
       `${JSON.stringify(manifest, null, 2)}\n`,
@@ -270,7 +271,7 @@ function parseArgs(args: string[]): Options {
 }
 
 function assertReleaseTag(value: string) {
-  if (!/^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/u.test(value)) {
+  if (!SEMVER_TAG.test(value)) {
     throw new Error(
       `release tag must be SemVer-like and start with v: ${value}`,
     );
