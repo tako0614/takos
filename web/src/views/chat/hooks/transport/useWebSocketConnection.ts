@@ -83,6 +83,7 @@ export interface UseWebSocketConnectionResult {
   dismissSessionDiff: () => void;
   startWebSocket: (runId: string) => void;
   closeWebSocket: () => void;
+  resetRunConnection: (afterClose?: () => void) => void;
   currentRunIdRef: MutableRefObject<string | null>;
   lastEventIdRef: MutableRefObject<number>;
   rootRunIdRef: MutableRefObject<string | null>;
@@ -139,6 +140,15 @@ export function useWebSocketConnection({
       handleWebSocketEventRef: processor.handleWebSocketEventRef,
     },
   });
+
+  const resetRunConnection = (afterClose?: () => void): void => {
+    connection.rootRunIdRef.current = null;
+    connection.closeWebSocket();
+    // A send retires history and polling here, before the run ID and cursor clear.
+    afterClose?.();
+    currentRunIdRef.current = null;
+    lastEventIdRef.current = 0;
+  };
 
   // --- Wire up handleRunCompleted (needs connection.closeWebSocket) ---
   const finalMessageReads = createLatestRequest();
@@ -373,6 +383,7 @@ export function useWebSocketConnection({
     },
     startWebSocket: connection.startWebSocket,
     closeWebSocket: connection.closeWebSocket,
+    resetRunConnection,
     currentRunIdRef,
     lastEventIdRef,
     rootRunIdRef: connection.rootRunIdRef,
