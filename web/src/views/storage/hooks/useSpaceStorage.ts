@@ -1,10 +1,10 @@
 import { type Accessor, createSignal, onCleanup } from "solid-js";
-import type { StorageFile } from "../types/index.ts";
-import type { RpcResponse } from "../lib/rpc.ts";
-import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
-import { getErrorMessage } from "../lib/errors.ts";
-import { useI18n } from "../store/i18n.ts";
-import { createLatestRequest } from "../lib/createLatestRequest.ts";
+import type { StorageFile } from "../../../types/index.ts";
+import type { RpcResponse } from "../../../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../../../lib/rpc.ts";
+import { getErrorMessage } from "../../../lib/errors.ts";
+import { useI18n } from "../../../store/i18n.ts";
+import { createLatestRequest } from "../../../lib/createLatestRequest.ts";
 
 export interface StorageBulkDeleteResult {
   failedIds: string[];

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createRoot } from "solid-js";
-import { useSpaceStorage } from "../../hooks/useSpaceStorage.ts";
+import { useSpaceStorage } from "../../views/storage/hooks/useSpaceStorage.ts";
 import { useFileUpload } from "../../hooks/useFileUpload.ts";
 import { useToast } from "../../store/toast.ts";
 

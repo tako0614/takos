@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createRoot, createSignal } from "solid-js";
-import { useSpaceStorage } from "../../hooks/useSpaceStorage.ts";
-import { useStorageActions } from "../../hooks/useStorageActions.ts";
+import { useSpaceStorage } from "../../views/storage/hooks/useSpaceStorage.ts";
+import { useStorageActions } from "../../views/storage/hooks/useStorageActions.ts";
 import { useToast } from "../../store/toast.ts";
 
 if (Bun.env.TAKOS_STORAGE_RENAME_TEST_CLIENT !== "1") {

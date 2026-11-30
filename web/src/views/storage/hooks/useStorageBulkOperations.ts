@@ -1,9 +1,9 @@
 import { createSignal, onCleanup } from "solid-js";
 import type { Setter } from "solid-js";
-import { useToast } from "../store/toast.ts";
-import { useI18n } from "../store/i18n.ts";
-import { useConfirmDialog } from "../store/confirm-dialog.ts";
-import type { StorageFile } from "../types/index.ts";
+import { useToast } from "../../../store/toast.ts";
+import { useI18n } from "../../../store/i18n.ts";
+import { useConfirmDialog } from "../../../store/confirm-dialog.ts";
+import type { StorageFile } from "../../../types/index.ts";
 import type { StorageBulkDeleteResult, StorageBulkMoveResult, StorageBulkRenameResult } from "./useSpaceStorage.ts";
 
 interface UseStorageBulkOperationsParams {

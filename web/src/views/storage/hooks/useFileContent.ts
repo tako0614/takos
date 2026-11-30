@@ -1,6 +1,6 @@
 import { type Accessor, createSignal } from "solid-js";
-import { getErrorMessage } from "../lib/errors.ts";
-import { useI18n } from "../store/i18n.ts";
+import { getErrorMessage } from "../../../lib/errors.ts";
+import { useI18n } from "../../../store/i18n.ts";
 
 interface UseFileContentReturn {
   content: () => string | null;

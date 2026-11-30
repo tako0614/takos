@@ -10,7 +10,7 @@ import { useI18n } from "../../store/i18n.ts";
 import { useTheme } from "../../store/theme.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
 import { useToast } from "../../store/toast.ts";
-import { useFileContent } from "../../hooks/useFileContent.ts";
+import { useFileContent } from "./hooks/useFileContent.ts";
 import { detectLanguage } from "../../lib/languageMap.ts";
 import { Icons } from "../../lib/Icons.tsx";
 import { Button } from "../../components/ui/Button.tsx";
