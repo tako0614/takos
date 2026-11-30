@@ -28,8 +28,8 @@ const CONTROL_RPC_TOOL_TIMEOUT: Duration = Duration::from_secs(305);
 /// than ordinary control RPCs without allowing it to wait forever.
 const CONTROL_RPC_FINALIZATION_TIMEOUT: Duration = Duration::from_secs(120);
 const CONTROL_RPC_CHECKPOINT_TIMEOUT: Duration = Duration::from_secs(120);
-const FINALIZATION_MAX_ATTEMPTS: usize = 3;
-const FINALIZATION_RETRY_BASE_DELAY: Duration = Duration::from_millis(100);
+const CONTROL_RPC_MAX_ATTEMPTS: usize = 3;
+const CONTROL_RPC_RETRY_BASE_DELAY: Duration = Duration::from_millis(100);
 
 const CONTROL_RPC_BASE_URL_ENV_KEY: &str = "TAKOS_AGENT_CONTROL_RPC_BASE_URL";
 const CONTROL_RPC_TOKEN_ENV_KEY: &str = "TAKOS_AGENT_CONTROL_RPC_TOKEN";
@@ -448,7 +448,7 @@ impl ControlRpcClient {
             "checkpointProtocolVersion": self.checkpoint_protocol_version,
         });
         let _: Value = self
-            .post_checkpoint_with_retry("engine-checkpoint-save", body)
+            .post_control_json_with_retry("engine-checkpoint-save", body)
             .await?;
         Ok(())
     }
@@ -457,7 +457,7 @@ impl ControlRpcClient {
         &self,
     ) -> AppResult<(Option<LoopState>, UsageSnapshot, Option<String>)> {
         let response: EngineCheckpointLoadResponse = self
-            .post_checkpoint_with_retry(
+            .post_control_json_with_retry(
                 "engine-checkpoint-load",
                 json!({
                     "runId": self.run_id,
@@ -469,7 +469,7 @@ impl ControlRpcClient {
         Ok((response.checkpoint, response.usage, response.fatal_error))
     }
 
-    async fn post_checkpoint_with_retry<T: DeserializeOwned>(
+    async fn post_control_json_with_retry<T: DeserializeOwned>(
         &self,
         endpoint: &str,
         body: Value,
@@ -479,10 +479,10 @@ impl ControlRpcClient {
             let result = self.post_control_json(endpoint, body.clone()).await;
             match result {
                 Err(ref error)
-                    if attempt < FINALIZATION_MAX_ATTEMPTS
+                    if attempt < CONTROL_RPC_MAX_ATTEMPTS
                         && is_retryable_control_rpc_error(error.as_ref()) =>
                 {
-                    tokio::time::sleep(finalization_retry_delay(attempt)).await;
+                    tokio::time::sleep(control_rpc_retry_delay(attempt)).await;
                     attempt += 1;
                 }
                 result => return result,
@@ -549,23 +549,9 @@ impl ControlRpcClient {
         // A timeout after the Worker committed is indistinguishable from a
         // pre-commit transport failure, so retry the exact same payload only;
         // never downgrade an ambiguous commit to split writes.
-        let mut attempt = 1;
-        let completion = loop {
-            let completion = self
-                .post_control_json::<Value>("complete-run", payload.clone())
-                .await;
-            match completion {
-                Err(ref error)
-                    if attempt < FINALIZATION_MAX_ATTEMPTS
-                        && is_retryable_control_rpc_error(error.as_ref()) =>
-                {
-                    tokio::time::sleep(finalization_retry_delay(attempt)).await;
-                    attempt += 1;
-                }
-                result => break result,
-            }
-        };
-        completion.map(|_| ())
+        self.post_control_json_with_retry::<Value>("complete-run", payload)
+            .await
+            .map(|_| ())
     }
 
     pub async fn emit_run_event(&self, event_type: &str, data: Value) -> AppResult<()> {
@@ -798,10 +784,10 @@ fn is_retryable_control_rpc_error(error: &(dyn std::error::Error + 'static)) -> 
     false
 }
 
-fn finalization_retry_delay(failed_attempt: usize) -> Duration {
+fn control_rpc_retry_delay(failed_attempt: usize) -> Duration {
     let exponent = u32::try_from(failed_attempt.saturating_sub(1)).unwrap_or(u32::MAX);
     let multiplier = 2_u32.saturating_pow(exponent.min(8));
-    let base = FINALIZATION_RETRY_BASE_DELAY.saturating_mul(multiplier);
+    let base = CONTROL_RPC_RETRY_BASE_DELAY.saturating_mul(multiplier);
     let jitter_bound_ms = u64::try_from(base.as_millis() / 2)
         .unwrap_or(u64::MAX)
         .max(1);
