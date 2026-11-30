@@ -7,9 +7,11 @@ import {
   normalizeMigrationSql,
   normalizePostgresMigrationSql,
   rewriteInsertOrIgnoreForPostgres,
+} from "./d1-sql-rewrite.ts";
+import {
   splitSqlStatements,
   stripLeadingSqlComments,
-} from "./d1-sql-rewrite.ts";
+} from "../../../platform/migrations/sql-statements.ts";
 
 // ---------------------------------------------------------------------------
 // SQLite helpers

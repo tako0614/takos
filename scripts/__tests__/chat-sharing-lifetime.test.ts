@@ -38,8 +38,8 @@ async function verifySharingLifetime() {
   ] = await Promise.all([
     import("@libsql/client"), import("hono"), import("linkedom"), import("vite"),
     import("vite-plugin-solid"), import("node:vm"),
-    import("../../src/worker/local-platform/d1-migrations.ts"),
-    import("../../src/worker/local-platform/d1-prepared-statement.ts"),
+    import("../../src/worker/node-platform/bindings/sql/d1-migrations.ts"),
+    import("../../src/worker/node-platform/bindings/sql/d1-prepared-statement.ts"),
     import("../../src/worker/application/services/threads/thread-service.ts"),
     import("../../src/worker/server/routes/threads/routes.ts"),
     import("../../src/worker/platform-utils/errors.ts"),

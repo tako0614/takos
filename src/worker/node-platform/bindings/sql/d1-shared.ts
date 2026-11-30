@@ -4,7 +4,7 @@ import type {
   SqlDatabaseBinding,
   SqlResultBinding,
   SqlResultMeta,
-} from "../shared/types/bindings.ts";
+} from "../../../shared/types/bindings.ts";
 import { Buffer } from "node:buffer";
 
 export type ServerSqlDatabase = SqlDatabaseBinding & {

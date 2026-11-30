@@ -28,7 +28,7 @@ import type {
 import {
   splitSqlStatements,
   stripLeadingSqlComments,
-} from "../../local-platform/d1-sql-rewrite.ts";
+} from "./sql-statements.ts";
 import { EMBEDDED_MIGRATIONS, type EmbeddedMigration } from "./migration-set.ts";
 
 /**

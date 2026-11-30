@@ -32,12 +32,18 @@ async function resolveRelativeImport(
   return null;
 }
 
-function relativeSpecifiers(source: string): string[] {
+function relativeSpecifiers(
+  source: string,
+  includeDynamicImports: boolean,
+): string[] {
   const specifiers: string[] = [];
   const staticImport =
     /\b(?:import|export)\s+(?:type\s+)?(?:[^"'`;]*?\s+from\s+)?["'](\.[^"']+)["']/g;
   const dynamicImport = /\bimport\(\s*["'](\.[^"']+)["']\s*\)/g;
-  for (const pattern of [staticImport, dynamicImport]) {
+  const patterns = includeDynamicImports
+    ? [staticImport, dynamicImport]
+    : [staticImport];
+  for (const pattern of patterns) {
     for (const match of source.matchAll(pattern)) {
       specifiers.push(match[1]);
     }
@@ -45,29 +51,27 @@ function relativeSpecifiers(source: string): string[] {
   return specifiers;
 }
 
-async function collectRelativeImportGraph(entry: string): Promise<Set<string>> {
-  const pending = [entry];
+async function collectRelativeImportGraph(
+  entry: string,
+  { includeDynamicImports = true } = {},
+): Promise<Set<string>> {
+  const pending = [path.join(workerRoot, entry)];
   const visited = new Set<string>();
   while (pending.length > 0) {
     const current = pending.pop();
     if (!current || visited.has(current)) continue;
     visited.add(current);
     const source = await readFile(current, "utf8");
-    for (const specifier of relativeSpecifiers(source)) {
+    for (const specifier of relativeSpecifiers(source, includeDynamicImports)) {
       const resolved = await resolveRelativeImport(current, specifier);
       if (resolved && !visited.has(resolved)) pending.push(resolved);
     }
   }
-  return visited;
+  return new Set(Array.from(visited, (file) => path.relative(workerRoot, file)));
 }
 
 test("Node dispatch does not reach the product-local deployment runtime", async () => {
-  const graph = await collectRelativeImportGraph(
-    path.join(workerRoot, "node-platform/env-builder.ts"),
-  );
-  const relativeGraph = new Set(
-    Array.from(graph, (file) => path.relative(workerRoot, file)),
-  );
+  const graph = await collectRelativeImportGraph("node-platform/env-builder.ts");
 
   for (
     const forbidden of [
@@ -78,8 +82,38 @@ test("Node dispatch does not reach the product-local deployment runtime", async 
       "runtime/queues/deploy-jobs.ts",
     ]
   ) {
-    equal(relativeGraph.has(forbidden), false, `${forbidden} is reachable`);
+    equal(graph.has(forbidden), false, `${forbidden} is reachable`);
   }
+});
+
+test("Node database resolution owns its SQL bindings and loads persistent adapters lazily", async () => {
+  const entry = "node-platform/resolvers/db-resolver.ts";
+  const graph = await collectRelativeImportGraph(entry);
+  const eagerGraph = await collectRelativeImportGraph(entry, {
+    includeDynamicImports: false,
+  });
+  const persistentAdapter = "node-platform/bindings/sql/persistent-d1.ts";
+
+  deepStrictEqual(
+    [...graph].filter((file) => file.startsWith("local-platform/")),
+    [],
+  );
+  equal(graph.has(persistentAdapter), true, "persistent adapter is unreachable");
+  equal(
+    eagerGraph.has(persistentAdapter),
+    false,
+    "persistent adapter loads eagerly",
+  );
+});
+
+test("Worker runtime migrations stay independent of Node and local startup modules", async () => {
+  const graph = await collectRelativeImportGraph(
+    "platform/migrations/runtime-migrations.ts",
+  );
+  const hostModules = [...graph].filter((file) =>
+    file.startsWith("node-platform/") || file.startsWith("local-platform/")
+  );
+  deepStrictEqual(hostModules, []);
 });
 
 test("Node dispatch fails closed when no external runtime target is configured", async () => {

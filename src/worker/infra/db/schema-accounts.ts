@@ -142,7 +142,7 @@ export const accountStorageFiles = sqliteTable("account_storage_files", {
 //   - `takos_auth_id TEXT` + `accounts_takos_auth_id_idx`
 // These were superseded by the `auth_identities` table (added later in the
 // same baseline) and are removed by migration 0073. The local-platform
-// sqlite-rewrite layer (`local-platform/d1-sql-rewrite.ts`) still filters out
+// sqlite-rewrite layer (`node-platform/bindings/sql/d1-sql-rewrite.ts`) still filters out
 // the baseline index creates while replaying the baseline. New code should use
 // `authIdentities` for OAuth provider linking.
 //

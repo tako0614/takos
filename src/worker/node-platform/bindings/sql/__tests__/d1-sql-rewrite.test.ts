@@ -1,11 +1,11 @@
 import { test } from "bun:test";
 import { assertEquals } from "@takos/test/assert";
 
+import { normalizePostgresMigrationSql } from "../d1-sql-rewrite.ts";
 import {
-  normalizePostgresMigrationSql,
   splitSqlStatements,
   stripLeadingSqlComments,
-} from "../d1-sql-rewrite.ts";
+} from "../../../../platform/migrations/sql-statements.ts";
 
 test("normalizePostgresMigrationSql preserves delimiters after index statements", () => {
   const normalized = normalizePostgresMigrationSql(
@@ -104,30 +104,5 @@ test("normalizePostgresMigrationSql skips sqlite table-rebuild repair", () => {
       "DROP TABLE example;",
     ),
     "",
-  );
-});
-
-test("splitSqlStatements handles doubled-quote escapes (no backslash escape)", () => {
-  // Standard SQL `''` escape inside a literal must NOT terminate the literal.
-  assertEquals(
-    splitSqlStatements("INSERT INTO t (v) VALUES ('it''s; fine'); SELECT 1"),
-    ["INSERT INTO t (v) VALUES ('it''s; fine')", "SELECT 1"],
-  );
-});
-
-test("splitSqlStatements treats trailing backslash in a literal as data, not an escape", () => {
-  // A literal ending in `\` before the closing quote must still close the
-  // string; the previous backslash-escape logic left the parser in-string and
-  // merged the next statement into it.
-  assertEquals(
-    splitSqlStatements("INSERT INTO t (p) VALUES ('C:\\'); SELECT 2"),
-    ["INSERT INTO t (p) VALUES ('C:\\')", "SELECT 2"],
-  );
-});
-
-test("splitSqlStatements handles doubled double-quote in identifiers", () => {
-  assertEquals(
-    splitSqlStatements('SELECT "weird""col" FROM t; SELECT 3'),
-    ['SELECT "weird""col" FROM t', "SELECT 3"],
   );
 });

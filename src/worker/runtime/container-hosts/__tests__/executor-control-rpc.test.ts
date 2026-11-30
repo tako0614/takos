@@ -2,7 +2,7 @@ import { createClient } from "@libsql/client";
 import { test } from "bun:test";
 import { assertEquals, assertFalse } from "@takos/test/assert";
 import { readFile } from "node:fs/promises";
-import { createPreparedStatement } from "../../../local-platform/d1-prepared-statement.ts";
+import { createPreparedStatement } from "../../../node-platform/bindings/sql/d1-prepared-statement.ts";
 import { handleRunConfig, handleRunEvent } from "../executor-control-rpc.ts";
 
 test("handleRunConfig emits current camelCase fields only", async () => {
