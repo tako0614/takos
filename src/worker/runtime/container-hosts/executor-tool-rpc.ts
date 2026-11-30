@@ -1,6 +1,7 @@
 /** Request-local executor construction and tool control RPC protocol. */
 
 import { logError, logWarn } from "../../shared/utils/logger.ts";
+import { loadSkillCapabilityDescriptors } from "../../application/services/agent/skill-descriptors.ts";
 import { createToolExecutor } from "../../application/tools/executor-setup.ts";
 import type { ToolExecutorLike } from "../../application/tools/executor.ts";
 import { AGENT_DISABLED_CUSTOM_TOOLS } from "../../application/tools/tool-policy.ts";
@@ -119,6 +120,7 @@ async function createRemoteToolExecutor(
     bootstrap.threadId,
     runId,
     bootstrap.userId,
+    loadSkillCapabilityDescriptors,
     {
       disabledCustomTools: [...AGENT_DISABLED_CUSTOM_TOOLS],
       ...(runtimeMcpInterfaces ? { runtimeMcpInterfaces } : {}),
