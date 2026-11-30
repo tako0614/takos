@@ -2,8 +2,8 @@ import type {
   featuredAppCatalogConfig,
   featuredAppCatalogEntries,
   featuredAppPreinstallJobs,
-} from "../../../infra/db/index.ts";
-import type { Env } from "../../../shared/types/index.ts";
+} from "../../../../infra/db/index.ts";
+import type { Env } from "../../../../shared/types/index.ts";
 
 export type FeaturedAppRefType = "branch" | "tag" | "commit";
 export type FeaturedAppBackend = "cloudflare" | "local" | "aws" | "gcp" | "k8s";

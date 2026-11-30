@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   applyInstallableAppCapsule,
   deleteInstallableAppCapsule,
-} from "../installable-app-install.ts";
-import { planInstallableAppCapsule } from "../installable-app-plan-coordination.ts";
-import {
+  planInstallableAppCapsule,
   listInstallableAppCapsules,
   listInstallableAppCapsulesWithServices,
-} from "../installable-app-accounts-read.ts";
+} from "../installable-apps/index.ts";
 
 describe("per-app Accounts control client", () => {
   test("creates and applies a workspace-less attempt while fencing plan, capsule and run", async () => {

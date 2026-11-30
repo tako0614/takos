@@ -2,8 +2,8 @@ import {
   BadGatewayError,
   ServiceUnavailableError,
 } from "@takos/worker-platform-utils/errors";
-import type { Env } from "../../../shared/types/index.ts";
-import { takosumiSessionApiUrl } from "../takosumi-control-paths.ts";
+import type { Env } from "../../../../shared/types/index.ts";
+import { takosumiSessionApiUrl } from "../../takosumi-control-paths.ts";
 
 export const DEFAULT_ENVIRONMENT = "production";
 

@@ -14,7 +14,7 @@ import {
 } from "./index.ts";
 import { runR2OrphanedObjectGcBatch } from "../r2/orphaned-object-gc.ts";
 import { runWorkflowArtifactGcBatch } from "../execution/workflow-storage.ts";
-import { processFeaturedAppPreinstallJobs } from "../source/featured-app-catalog.ts";
+import { processFeaturedAppPreinstallJobs } from "../source/featured-apps/index.ts";
 import { pruneStaleNotificationPushers } from "../notifications/mobile-push-delivery.ts";
 import { logInfo } from "../../../shared/utils/logger.ts";
 

@@ -10,26 +10,22 @@ import {
 import {
   type FeaturedAppCatalogEntry,
   resolveFeaturedAppCatalogForBootstrap,
-} from "../../application/services/source/featured-app-catalog.ts";
+} from "../../application/services/source/featured-apps/index.ts";
 import {
   approveAndApplyInstallableAppCapsule,
   approveAndApplyInstallableAppRevision,
   deleteInstallableAppCapsule,
   type InstallableAppUpstreamResponse,
   type InstallableAppInstallConfig,
-} from "../../application/services/source/installable-app-install.ts";
-import {
   planInstallableAppCapsule,
   planInstallableAppRevision,
   TAKOSUMI_GIT_LIFECYCLE_IDEMPOTENCY_KEY_MAX_BYTES,
   type InstallableAppRevisionOperation,
-} from "../../application/services/source/installable-app-plan-coordination.ts";
-import {
   listInstallableAppCapsuleServices,
   listInstallableAppCapsules,
   listInstallableAppCapsulesWithServices,
   resolveInstallableAppAccountsConfig,
-} from "../../application/services/source/installable-app-accounts-read.ts";
+} from "../../application/services/source/installable-apps/index.ts";
 import {
   parseJsonBody,
   spaceAccess,

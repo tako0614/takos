@@ -1,77 +1,29 @@
-import { asc, eq } from "drizzle-orm";
-
-import { type Clock, systemClock } from "@takos/worker-platform-utils/clock";
+import { logWarn } from "../../../../shared/utils/logger.ts";
 import {
-  featuredAppCatalogConfig,
-  featuredAppCatalogEntries,
-  featuredAppPreinstallJobs,
-} from "../../../infra/db/index.ts";
-import { logWarn } from "../../../shared/utils/logger.ts";
-import { FALLBACK_FEATURED_APP_CATALOG } from "./featured-app-fallback-catalog.ts";
+  readPersistedFeaturedAppCatalog,
+  type PersistedFeaturedAppCatalog,
+} from "./catalog-store.ts";
+import {
+  FeaturedAppCatalogInvalidError,
+  FeaturedAppCatalogUnavailableError,
+  readDefaults,
+} from "./featured-app-catalog-internal.ts";
 import type {
-  FeaturedAppCatalogConfigRow,
   FeaturedAppCatalogDefaults,
   FeaturedAppCatalogEntry,
   FeaturedAppCatalogEnv,
-  FeaturedAppCatalogRow,
   FeaturedAppCatalogStatus,
   FeaturedAppCatalogStatusSource,
   FeaturedAppInstallConfig,
-  FeaturedAppPreinstallJobsStatus,
-  FeaturedAppPreinstallJobStatus,
-  FeaturedAppReconcileStatus,
 } from "./featured-app-catalog-types.ts";
+import { FALLBACK_FEATURED_APP_CATALOG } from "./featured-app-fallback-catalog.ts";
 import {
   assertUniqueEntries,
   cloneEntries,
-  normalizeBackend,
-  normalizeConfigRow,
-  normalizeDatabaseEntry,
   normalizeEntry,
-  normalizeRefType,
   normalizeRepositoryEntry,
-  readBool,
   readEnvString,
 } from "./featured-app-validation.ts";
-import {
-  clonePersistedCatalog,
-  DB_CATALOG_CACHE_TTL_MS,
-  featuredAppCatalogDeps,
-  FeaturedAppCatalogInvalidError,
-  FeaturedAppCatalogUnavailableError,
-  defaultsCacheKey,
-  getCatalogCacheEntry,
-  normalizePreinstallJobStatus,
-  type PersistedFeaturedAppCatalog,
-  setCatalogCacheEntry,
-} from "./featured-app-catalog-internal.ts";
-
-export function readDefaults(
-  env: FeaturedAppCatalogEnv,
-): FeaturedAppCatalogDefaults {
-  try {
-    const ref = env.TAKOS_FEATURED_APP_REF?.trim();
-    return {
-      preinstall: readBool(env.TAKOS_FEATURED_APPS_PREINSTALL, false),
-      ref: ref || "main",
-      refFromEnv: Boolean(ref),
-      refType: normalizeRefType(
-        env.TAKOS_FEATURED_APP_REF_TYPE,
-        "TAKOS_FEATURED_APP_REF_TYPE",
-      ),
-      backendName: normalizeBackend(
-        env.TAKOS_FEATURED_APP_BACKEND,
-        "TAKOS_FEATURED_APP_BACKEND",
-      ),
-      envName: env.TAKOS_FEATURED_APP_ENV?.trim() || undefined,
-    };
-  } catch (error) {
-    throw new FeaturedAppCatalogInvalidError(
-      error instanceof Error ? error.message : String(error),
-      { cause: error },
-    );
-  }
-}
 
 function normalizeHttpUrl(value: string, field: string): string {
   let parsed: URL;
@@ -178,84 +130,6 @@ export function resolveFallbackFeaturedAppCatalog(
   return cloneEntries([...FALLBACK_FEATURED_APP_CATALOG]);
 }
 
-async function readPersistedFeaturedAppCatalog(
-  env: FeaturedAppCatalogEnv,
-  defaults: FeaturedAppCatalogDefaults,
-  clock: Clock = systemClock,
-): Promise<PersistedFeaturedAppCatalog> {
-  const now = clock.now();
-  const key = defaultsCacheKey(defaults);
-  const cached = getCatalogCacheEntry(env.DB);
-  if (cached?.key === key && cached.expiresAt && cached.expiresAt > now) {
-    return clonePersistedCatalog(cached.catalog);
-  }
-
-  const db = featuredAppCatalogDeps.getDb(env.DB);
-  let configRow: FeaturedAppCatalogConfigRow | undefined;
-  try {
-    configRow = await db
-      .select()
-      .from(featuredAppCatalogConfig)
-      .where(eq(featuredAppCatalogConfig.id, "default"))
-      .get();
-  } catch (error) {
-    throw new FeaturedAppCatalogUnavailableError(
-      "featured app catalog config is unavailable",
-      { cause: error },
-    );
-  }
-  const configured = normalizeConfigRow(configRow);
-  if (configured === false) {
-    const catalog = { configured: false, entries: [] };
-    setCatalogCacheEntry(env.DB, {
-      key,
-      catalog: clonePersistedCatalog(catalog),
-      expiresAt: now + DB_CATALOG_CACHE_TTL_MS,
-    });
-    return catalog;
-  }
-
-  let rows: FeaturedAppCatalogRow[];
-  try {
-    rows = await db
-      .select()
-      .from(featuredAppCatalogEntries)
-      .where(eq(featuredAppCatalogEntries.enabled, true))
-      .orderBy(
-        asc(featuredAppCatalogEntries.position),
-        asc(featuredAppCatalogEntries.name),
-      )
-      .all();
-  } catch (error) {
-    throw new FeaturedAppCatalogUnavailableError(
-      "featured app catalog entries are unavailable",
-      { cause: error },
-    );
-  }
-
-  let entries: FeaturedAppCatalogEntry[];
-  try {
-    entries = assertUniqueEntries(
-      rows.map((row) => normalizeDatabaseEntry(row, defaults)),
-    );
-  } catch (error) {
-    throw new FeaturedAppCatalogInvalidError(
-      error instanceof Error ? error.message : String(error),
-      { cause: error },
-    );
-  }
-  const catalog = {
-    configured: configured === true || entries.length > 0,
-    entries,
-  };
-  setCatalogCacheEntry(env.DB, {
-    key,
-    catalog: clonePersistedCatalog(catalog),
-    expiresAt: now + DB_CATALOG_CACHE_TTL_MS,
-  });
-  return catalog;
-}
-
 export function resolveStaticFeaturedAppCatalog(
   env: FeaturedAppCatalogEnv,
 ): FeaturedAppCatalogEntry[] {
@@ -302,17 +176,7 @@ export async function resolveFeaturedAppCatalogForBootstrap(
   return resolveFallbackFeaturedAppCatalog(env, defaults);
 }
 
-export async function getFeaturedAppReconcileStatus(
-  env: FeaturedAppCatalogEnv,
-): Promise<FeaturedAppReconcileStatus> {
-  const [catalog, jobs] = await Promise.all([
-    resolveFeaturedAppCatalogStatus(env),
-    readFeaturedAppPreinstallJobsStatus(env),
-  ]);
-  return { catalog, jobs };
-}
-
-async function resolveFeaturedAppCatalogStatus(
+export async function resolveFeaturedAppCatalogStatus(
   env: FeaturedAppCatalogEnv,
 ): Promise<FeaturedAppCatalogStatus> {
   const defaults = readDefaults(env);
@@ -392,73 +256,4 @@ function featuredAppCatalogStatus(
     totalEntries: cloned.length,
     preinstallEntries: cloned.filter((entry) => entry.preinstall).length,
   };
-}
-
-function emptyPreinstallJobStatusCounts(): Record<
-  FeaturedAppPreinstallJobStatus,
-  number
-> {
-  return {
-    queued: 0,
-    in_progress: 0,
-    blocked_by_config: 0,
-    paused_by_operator: 0,
-    completed: 0,
-    failed: 0,
-  };
-}
-
-async function readFeaturedAppPreinstallJobsStatus(
-  env: FeaturedAppCatalogEnv,
-): Promise<FeaturedAppPreinstallJobsStatus> {
-  const byStatus = emptyPreinstallJobStatusCounts();
-  try {
-    const rows = await featuredAppCatalogDeps
-      .getDb(env.DB)
-      .select()
-      .from(featuredAppPreinstallJobs)
-      .all();
-    let latestUpdatedAt: string | null = null;
-    const lastErrors: FeaturedAppPreinstallJobsStatus["lastErrors"] = [];
-
-    for (const row of rows) {
-      const status = normalizePreinstallJobStatus(row.status);
-      byStatus[status] += 1;
-      if (
-        row.updatedAt &&
-        (!latestUpdatedAt || row.updatedAt > latestUpdatedAt)
-      ) {
-        latestUpdatedAt = row.updatedAt;
-      }
-      if (row.lastError) {
-        lastErrors.push({
-          id: row.id,
-          spaceId: row.spaceId,
-          status,
-          lastError: row.lastError,
-          updatedAt: row.updatedAt,
-        });
-      }
-    }
-
-    lastErrors.sort((left, right) =>
-      String(right.updatedAt ?? "").localeCompare(String(left.updatedAt ?? "")),
-    );
-    return {
-      available: true,
-      total: rows.length,
-      byStatus,
-      latestUpdatedAt,
-      lastErrors: lastErrors.slice(0, 10),
-    };
-  } catch (error) {
-    return {
-      available: false,
-      total: 0,
-      byStatus,
-      latestUpdatedAt: null,
-      lastErrors: [],
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
 }

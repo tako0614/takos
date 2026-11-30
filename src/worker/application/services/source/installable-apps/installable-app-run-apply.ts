@@ -3,7 +3,7 @@ import {
   takosumiRunApprovePath,
   takosumiRunApplyPath,
   takosumiRunPath,
-} from "../takosumi-control-paths.ts";
+} from "../../takosumi-control-paths.ts";
 import {
   fetchControlJson,
   readRecord,

@@ -11,7 +11,7 @@ import {
   takosumiRunPath,
   takosumiStateVersionRollbackPlanPath,
   takosumiWorkspaceInstallPlansPath,
-} from "../takosumi-control-paths.ts";
+} from "../../takosumi-control-paths.ts";
 import {
   DEFAULT_ENVIRONMENT,
   exactPlanReference,

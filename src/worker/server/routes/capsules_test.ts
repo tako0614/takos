@@ -9,7 +9,7 @@ import { routeAuthDeps } from "./route-auth.ts";
 import type { Env } from "../../shared/types/index.ts";
 import type {
   FeaturedAppCatalogEntry,
-} from "../../application/services/source/featured-app-catalog.ts";
+} from "../../application/services/source/featured-apps/index.ts";
 
 const originalRouteAuthDeps = { ...routeAuthDeps };
 const originalDeps = { ...capsulesRouteDeps };

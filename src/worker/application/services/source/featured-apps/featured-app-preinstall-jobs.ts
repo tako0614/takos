@@ -1,13 +1,7 @@
 import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
 
-import { type Clock, systemClock } from "@takos/worker-platform-utils/clock";
-import {
-  featuredAppCatalogConfig,
-  featuredAppCatalogEntries,
-  featuredAppPreinstallJobs,
-} from "../../../infra/db/index.ts";
-import { executeAtomicStatements } from "../../../infra/db/client.ts";
-import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
+import { featuredAppPreinstallJobs } from "../../../../infra/db/index.ts";
+import { affectedRowCount } from "../../../../shared/utils/affected-row-count.ts";
 import type {
   FeaturedAppCatalogEntry,
   FeaturedAppCatalogEnv,
@@ -15,34 +9,32 @@ import type {
   FeaturedAppPreinstallJobRow,
   FeaturedAppPreinstallJobStatus,
   FeaturedAppPreinstallJobSummary,
+  FeaturedAppPreinstallJobsStatus,
 } from "./featured-app-catalog-types.ts";
 import {
   assertUniqueEntries,
   cloneEntries,
   normalizeEntry,
-  normalizeRepositoryEntry,
 } from "./featured-app-validation.ts";
 import {
-  DB_CATALOG_CACHE_TTL_MS,
   FEATURED_APP_PREINSTALL_LEASE_MS,
   FEATURED_APP_PREINSTALL_MAX_ATTEMPTS,
   featuredAppCatalogDeps,
   FeaturedAppCatalogInvalidError,
   FeaturedAppPreinstallConflictError,
-  defaultsCacheKey,
-  invalidateCatalogCache,
   isFeaturedAppCatalogInvalidError,
   normalizePreinstallJobStatus,
+  readDefaults,
   runDbStatement,
-  setCatalogCacheEntry,
 } from "./featured-app-catalog-internal.ts";
 import {
-  readDefaults,
   resolveFeaturedAppCatalogForBootstrap,
   resolveFeaturedAppInstallConfig,
 } from "./featured-app-resolution.ts";
-import { applyInstallableAppCapsule } from "./installable-app-install.ts";
-import { planInstallableAppCapsule } from "./installable-app-plan-coordination.ts";
+import {
+  applyInstallableAppCapsule,
+  planInstallableAppCapsule,
+} from "../installable-apps/index.ts";
 
 function nextRetryAt(timestamp: string, attempts: number): string {
   const base = Date.parse(timestamp);
@@ -217,142 +209,6 @@ interface FeaturedAppPreinstallResult {
 interface FeaturedAppPreinstallPlan {
   entries: FeaturedAppCatalogEntry[];
   refreshed: boolean;
-}
-
-// One catalog row binds all 14 persisted fields. Seven rows keep each INSERT
-// at 98 parameters, below D1 and edge.sql's shared 100-parameter ceiling.
-const FEATURED_APP_CATALOG_ROWS_PER_INSERT = 7;
-
-export async function saveFeaturedAppCatalogEntries(
-  env: FeaturedAppCatalogEnv,
-  rawEntries: unknown[],
-  options: { timestamp?: string } = {},
-  clock: Clock = systemClock,
-): Promise<FeaturedAppCatalogEntry[]> {
-  const defaults = readDefaults(env);
-  let entries: FeaturedAppCatalogEntry[];
-  try {
-    entries = assertUniqueEntries(
-      rawEntries.map((entry) => normalizeRepositoryEntry(entry, defaults)),
-    );
-  } catch (error) {
-    throw new FeaturedAppCatalogInvalidError(
-      error instanceof Error ? error.message : String(error),
-      { cause: error },
-    );
-  }
-  const timestamp = options.timestamp ?? new Date().toISOString();
-  const rows = entries.map((entry, index) => ({
-    id: entry.name,
-    name: entry.name,
-    title: entry.title,
-    icon: entry.icon ?? null,
-    repositoryUrl: entry.repositoryUrl,
-    ref: entry.ref,
-    refType: entry.refType,
-    preinstall: entry.preinstall,
-    backendName: entry.backendName ?? null,
-    envName: entry.envName ?? null,
-    position: index,
-    enabled: true,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  }));
-  await executeAtomicStatements(env.DB, (db) => {
-    const deleteEntries = db.delete(featuredAppCatalogEntries);
-    const deleteConfig = db
-      .delete(featuredAppCatalogConfig)
-      .where(eq(featuredAppCatalogConfig.id, "default"));
-    const insertConfig = db.insert(featuredAppCatalogConfig).values({
-      id: "default",
-      configured: true,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    });
-    const requeueBlockedJobs = db
-      .update(featuredAppPreinstallJobs)
-      .set({
-        status: "queued",
-        nextAttemptAt: timestamp,
-        lockedAt: null,
-        lastError: null,
-        catalogJson: null,
-        expectedGroupIdsJson: null,
-        applyQueuedAt: null,
-        updatedAt: timestamp,
-      })
-      .where(eq(featuredAppPreinstallJobs.status, "blocked_by_config"));
-    const insertEntries = [];
-    for (
-      let offset = 0;
-      offset < rows.length;
-      offset += FEATURED_APP_CATALOG_ROWS_PER_INSERT
-    ) {
-      insertEntries.push(
-        db.insert(featuredAppCatalogEntries).values(
-          rows.slice(offset, offset + FEATURED_APP_CATALOG_ROWS_PER_INSERT),
-        ),
-      );
-    }
-    return [
-      deleteEntries,
-      deleteConfig,
-      insertConfig,
-      ...insertEntries,
-      requeueBlockedJobs,
-    ];
-  }, featuredAppCatalogDeps.getDb);
-  // Drop any stale cache entry from this isolate before re-seeding with the
-  // freshly written rows. Readers that race with this write therefore never
-  // see a half-updated cache state.
-  invalidateCatalogCache(env.DB);
-  setCatalogCacheEntry(env.DB, {
-    key: defaultsCacheKey(defaults),
-    catalog: { configured: true, entries: cloneEntries(entries) },
-    expiresAt: clock.now() + DB_CATALOG_CACHE_TTL_MS,
-  });
-  return entries;
-}
-
-export async function clearFeaturedAppCatalogEntries(
-  env: FeaturedAppCatalogEnv,
-  options: { timestamp?: string } = {},
-  clock: Clock = systemClock,
-): Promise<void> {
-  const timestamp = options.timestamp ?? new Date().toISOString();
-  await executeAtomicStatements(env.DB, (db) => [
-    db.delete(featuredAppCatalogEntries),
-    db
-      .delete(featuredAppCatalogConfig)
-      .where(eq(featuredAppCatalogConfig.id, "default")),
-    db.insert(featuredAppCatalogConfig).values({
-      id: "default",
-      configured: false,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    }),
-    db
-      .update(featuredAppPreinstallJobs)
-      .set({
-        status: "queued",
-        nextAttemptAt: timestamp,
-        lockedAt: null,
-        lastError: null,
-        catalogJson: null,
-        expectedGroupIdsJson: null,
-        applyQueuedAt: null,
-        updatedAt: timestamp,
-      })
-      .where(eq(featuredAppPreinstallJobs.status, "blocked_by_config")),
-  ], featuredAppCatalogDeps.getDb);
-  // Drop any stale cache entry from this isolate before re-seeding with the
-  // freshly cleared state.
-  invalidateCatalogCache(env.DB);
-  setCatalogCacheEntry(env.DB, {
-    key: defaultsCacheKey(readDefaults(env)),
-    catalog: { configured: false, entries: [] },
-    expiresAt: clock.now() + DB_CATALOG_CACHE_TTL_MS,
-  });
 }
 
 async function preinstallFeaturedAppsForSpaceDetailed(
@@ -681,4 +537,73 @@ export async function processFeaturedAppPreinstallJobs(
   }
 
   return summary;
+}
+
+function emptyPreinstallJobStatusCounts(): Record<
+  FeaturedAppPreinstallJobStatus,
+  number
+> {
+  return {
+    queued: 0,
+    in_progress: 0,
+    blocked_by_config: 0,
+    paused_by_operator: 0,
+    completed: 0,
+    failed: 0,
+  };
+}
+
+export async function readFeaturedAppPreinstallJobsStatus(
+  env: FeaturedAppCatalogEnv,
+): Promise<FeaturedAppPreinstallJobsStatus> {
+  const byStatus = emptyPreinstallJobStatusCounts();
+  try {
+    const rows = await featuredAppCatalogDeps
+      .getDb(env.DB)
+      .select()
+      .from(featuredAppPreinstallJobs)
+      .all();
+    let latestUpdatedAt: string | null = null;
+    const lastErrors: FeaturedAppPreinstallJobsStatus["lastErrors"] = [];
+
+    for (const row of rows) {
+      const status = normalizePreinstallJobStatus(row.status);
+      byStatus[status] += 1;
+      if (
+        row.updatedAt &&
+        (!latestUpdatedAt || row.updatedAt > latestUpdatedAt)
+      ) {
+        latestUpdatedAt = row.updatedAt;
+      }
+      if (row.lastError) {
+        lastErrors.push({
+          id: row.id,
+          spaceId: row.spaceId,
+          status,
+          lastError: row.lastError,
+          updatedAt: row.updatedAt,
+        });
+      }
+    }
+
+    lastErrors.sort((left, right) =>
+      String(right.updatedAt ?? "").localeCompare(String(left.updatedAt ?? "")),
+    );
+    return {
+      available: true,
+      total: rows.length,
+      byStatus,
+      latestUpdatedAt,
+      lastErrors: lastErrors.slice(0, 10),
+    };
+  } catch (error) {
+    return {
+      available: false,
+      total: 0,
+      byStatus,
+      latestUpdatedAt: null,
+      lastErrors: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }

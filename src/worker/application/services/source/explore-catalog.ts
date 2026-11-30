@@ -27,7 +27,7 @@ import {
 } from "./source-exploration.ts";
 import { fetchPublishStatuses } from "./explore-stats.ts";
 import { sourceServiceDeps } from "./deps.ts";
-import type { FeaturedAppCatalogEntry } from "./featured-app-catalog.ts";
+import type { FeaturedAppCatalogEntry } from "./featured-apps/index.ts";
 import { hasCredentialQueryParams } from "../platform/interface-display.ts";
 import {
   type CatalogCapsuleRecord,

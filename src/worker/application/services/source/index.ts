@@ -1,7 +1,3 @@
-/**
- * Source barrel — aggregates all source sub-modules
- * for use as `takos-worker/git/source`.
- */
 export * from "./apps.ts";
 export * from "./explore.ts";
 export * from "./repos.ts";

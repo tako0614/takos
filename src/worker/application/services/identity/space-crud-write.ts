@@ -16,7 +16,7 @@ import { logWarn } from "../../../shared/utils/logger.ts";
 import {
   enqueueFeaturedAppPreinstallJob,
   processFeaturedAppPreinstallJobs,
-} from "../source/featured-app-catalog.ts";
+} from "../source/featured-apps/index.ts";
 import {
   coreWorkspaceToSpace,
   type SpaceListItem,
