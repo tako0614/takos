@@ -60,7 +60,7 @@ import {
 import {
   parseCanonicalWorkerArtifactDescriptor,
   type WorkerArtifactDescriptor,
-} from "./release-artifact-deploy.ts";
+} from "./worker-artifact-descriptor.ts";
 import {
   CLOUDFLARE_COMPLETE_LIST,
   TAKOS_FIRST_INSTALL_OWNER_CONTRACT_KIND,
