@@ -21,7 +21,9 @@ import type { Env } from "../../../shared/types/index.ts";
 import { OPERATOR_CONTROL_MCP_FIXTURE } from "../../../application/tools/__tests__/fixtures/operator-control-mcp.ts";
 import {
   accountMemberships,
+  accountMetadata,
   accounts,
+  skills,
 } from "../../../infra/db/index.ts";
 import {
   createRemoteToolExecutorDependencies,
@@ -162,7 +164,10 @@ function readOnlyMcpDb() {
   } as never;
 }
 
-function productionFactoryMcpDb(userId: string) {
+function productionFactoryMcpDb(
+  userId: string,
+  extraTables = new Map<unknown, RowTable>(),
+) {
   const empty = rowTable([]);
   const account = rowTable([
     {
@@ -181,7 +186,9 @@ function productionFactoryMcpDb(userId: string) {
   return {
     select: () => ({
       from: (table: unknown) =>
-        table === accounts || table === accountMemberships ? account : empty,
+        table === accounts || table === accountMemberships
+          ? account
+          : extraTables.get(table) ?? empty,
     }),
     insert: () => {
       throw new Error("production MCP discovery must not insert domain rows");
@@ -383,6 +390,101 @@ test("tool catalog and execution await asynchronous request-local cleanup", asyn
     assertEquals((await responsePromise).status, 200);
     assertEquals(settled, true);
   }
+});
+
+test("production toolbox loads localized and custom manuals and remains usable on lookup failure", async () => {
+  const userId = "user-toolbox-manuals";
+  const runId = "run-toolbox-manuals";
+  const skillReads: string[] = [];
+  let skillReadFails = false;
+  const db = productionFactoryMcpDb(userId, new Map<unknown, RowTable>([
+    [accountMetadata, Object.assign(rowTable([]), {
+      async get() {
+        skillReads.push("locale");
+        return { value: "ja" };
+      },
+    })],
+    [skills, Object.assign(rowTable([]), {
+      async all() {
+        skillReads.push("custom skills");
+        if (skillReadFails) throw new Error("custom skills unavailable");
+        return [{
+          id: "workspace-checklist",
+          accountId: userId,
+          name: "Workspace Checklist",
+          description: "Prepare a handoff",
+          instructions: "Summarize the open items.",
+          triggers: "handoff,open items",
+          metadata: JSON.stringify({
+            category: "planning",
+            execution_contract: {
+              preferred_tools: ["create_artifact"],
+              output_modes: ["artifact"],
+            },
+          }),
+          enabled: true,
+        }];
+      },
+    })],
+  ]));
+  const env = { DB: db, ENVIRONMENT: "development" } as unknown as Env;
+  const dependencies = createRemoteToolExecutorDependencies({
+    getRunBootstrap: async () => ({
+      status: "running",
+      spaceId: userId,
+      threadId: "thread-toolbox-manuals",
+      userId,
+      agentType: "default",
+    }),
+  });
+
+  async function describeToolbox(id: string) {
+    const response = await handleToolExecute(
+      {
+        runId,
+        toolCall: {
+          id,
+          name: "toolbox",
+          arguments: {
+            action: "describe",
+            tool_names: ["research-brief", "workspace-checklist", "create_artifact"],
+          },
+        },
+      },
+      env,
+      dependencies,
+    );
+    assertEquals(response.status, 200);
+    return JSON.parse((await response.json() as { output: string }).output) as {
+      tools: Array<{ name: string; available: boolean }>;
+      manuals: Array<Record<string, unknown>>;
+    };
+  }
+
+  const loaded = await describeToolbox("manuals-loaded");
+  assertEquals(loaded.manuals.map((manual) => manual.name), [
+    "調査ブリーフ",
+    "Workspace Checklist",
+  ]);
+  assertEquals(loaded.manuals[1], {
+    id: "skill:workspace-checklist",
+    kind: "manual",
+    name: "Workspace Checklist",
+    summary: "Prepare a handoff",
+    family: "skill.planning",
+    triggers: ["handoff", "open items"],
+    recommended_tools: ["create_artifact"],
+    output_modes: ["artifact"],
+    instructions: "Summarize the open items.",
+  });
+
+  skillReadFails = true;
+  const degraded = await describeToolbox("manuals-unavailable");
+  assertEquals(degraded.manuals, []);
+  assertEquals(degraded.tools.some((tool) =>
+    tool.name === "create_artifact" && tool.available
+  ), true);
+  assertEquals(skillReads, ["locale", "custom skills", "locale", "custom skills"]);
 });
 
 test("the same Run refreshes toolbox through a newly resolved MCP Interface", async () => {
