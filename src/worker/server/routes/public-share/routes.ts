@@ -1,5 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import type {
+  PublicThreadSharePasswordChallenge,
+  PublicThreadShareResponse,
+} from "../../../../contracts/public/rpc-types.ts";
 import type { Env } from "../../../shared/types/index.ts";
 import { zValidator } from "../zod-validator.ts";
 import { verifyThreadShareAccess } from "../../../application/services/threads/thread-shares.ts";
@@ -35,13 +39,15 @@ function passwordChallenge() {
   return {
     ...new AuthenticationError("Password required").toResponse(),
     requires_password: true,
-  };
+  } satisfies PublicThreadSharePasswordChallenge;
 }
 
 function sanitizeSharedMessages(messages: SharedMessageRow[]) {
   // Safety by default: do not expose system/tool messages in unauthenticated share views.
   return messages
-    .filter((m) => m.role === "user" || m.role === "assistant")
+    .filter((m): m is SharedMessageRow & { role: "user" | "assistant" } =>
+      m.role === "user" || m.role === "assistant"
+    )
     .map((m) => ({
       id: m.id,
       role: m.role,
@@ -127,7 +133,7 @@ export default new Hono<{ Bindings: Env; Variables: Variables }>()
         created_at: access.share.created_at,
       },
       ...payload,
-    });
+    } satisfies PublicThreadShareResponse);
   })
   // POST /api/public/thread-shares/:token/access
   // Body: { password }
@@ -184,6 +190,6 @@ export default new Hono<{ Bindings: Env; Variables: Variables }>()
           created_at: access.share.created_at,
         },
         ...payload,
-      });
+      } satisfies PublicThreadShareResponse);
     },
   );

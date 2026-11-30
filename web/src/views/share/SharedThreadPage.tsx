@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import { rpc } from "../../lib/rpc.ts";
+import { exactRpc } from "../../lib/rpc.ts";
 import { getErrorMessage } from "../../lib/errors.ts";
 import { Icons } from "../../lib/Icons.tsx";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle.ts";
@@ -8,28 +8,7 @@ import { Input } from "../../components/ui/Input.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { MessageBubble } from "../chat/MessageBubble.tsx";
 import type { Message } from "../../types/index.ts";
-
-type SharedThreadPayload = {
-  token: string;
-  share: {
-    mode: "public" | "password";
-    expires_at: string | null;
-    created_at: string;
-  };
-  thread: {
-    id: string;
-    title: string | null;
-    created_at: string;
-    updated_at: string;
-  };
-  messages: Array<{
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    sequence: number;
-    created_at: string;
-  }>;
-};
+import type { PublicThreadShareResponse } from "takos-api-contract/rpc-types";
 
 function formatIso(iso: string, lang: string): string {
   const d = new Date(iso);
@@ -44,7 +23,7 @@ export function SharedThreadPage(props: { token: string }) {
   const [requiresPassword, setRequiresPassword] = createSignal(false);
   const [password, setPassword] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
-  const [data, setData] = createSignal<SharedThreadPayload | null>(null);
+  const [data, setData] = createSignal<PublicThreadShareResponse | null>(null);
   let requestSequence = 0;
   let retired = false;
 
@@ -80,7 +59,7 @@ export function SharedThreadPage(props: { token: string }) {
     setError(null);
     setRequiresPassword(false);
     try {
-      const res = await rpc.public["thread-shares"][":token"].$get({
+      const res = await exactRpc.public["thread-shares"][":token"].$get({
         param: { token },
       });
       if (res.status === 401) {
@@ -105,7 +84,7 @@ export function SharedThreadPage(props: { token: string }) {
         setData(null);
         return;
       }
-      const payload = await res.json() as SharedThreadPayload;
+      const payload = await res.json();
       if (!isCurrent()) return;
       setData(payload);
     } catch (err) {
@@ -126,7 +105,7 @@ export function SharedThreadPage(props: { token: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await rpc.public["thread-shares"][":token"].access.$post({
+      const res = await exactRpc.public["thread-shares"][":token"].access.$post({
         param: { token },
         json: { password: pw },
       });
@@ -143,7 +122,7 @@ export function SharedThreadPage(props: { token: string }) {
         setError(getErrorMessage(body.error, t("operationFailed")));
         return;
       }
-      const payload = await res.json() as SharedThreadPayload;
+      const payload = await res.json();
       if (!isCurrent()) return;
       setData(payload);
       setRequiresPassword(false);

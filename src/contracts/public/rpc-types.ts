@@ -6,7 +6,7 @@ import type {
   AgentTaskPriority,
   AgentTaskStatus,
 } from "../../worker/shared/types/agent-tasks.ts";
-import type { ThreadShareRecord } from "./shared/types/index.ts";
+import type { Message, Thread, ThreadShareRecord } from "./shared/types/index.ts";
 import type {
   ThreadHistoryQuery,
   ThreadHistoryResponse,
@@ -19,7 +19,7 @@ export type ApiVariables = Record<string, unknown>;
 type JsonEndpoint<
   Input,
   Output,
-  Status extends 200 | 201 | 202 | 410 = 200,
+  Status extends 200 | 201 | 202 | 401 | 403 | 404 | 410 | 429 = 200,
 > = {
   input: Input;
   output: Output;
@@ -261,6 +261,30 @@ export interface ThreadShareCreateRequest {
   expires_in_days?: number;
 }
 
+export type PublicThreadShareResponse = {
+  token: string;
+  share: Pick<ThreadShareRecord, "mode" | "expires_at" | "created_at">;
+  thread: Pick<Thread, "id" | "title" | "created_at" | "updated_at">;
+  messages: Array<
+    Omit<Pick<Message, "id" | "role" | "content" | "sequence" | "created_at">, "role"> & {
+      role: Extract<Message["role"], "user" | "assistant">;
+    }
+  >;
+};
+
+export type PublicThreadShareError = {
+  error: { code: string; message: string; details?: unknown };
+};
+
+export type PublicThreadSharePasswordChallenge = PublicThreadShareError & {
+  requires_password: true;
+};
+
+type PublicThreadShareEndpoint<Input, ErrorStatus extends 403 | 404 | 429> =
+  | JsonEndpoint<Input, PublicThreadShareResponse, 200>
+  | JsonEndpoint<Input, PublicThreadSharePasswordChallenge, 401>
+  | JsonEndpoint<Input, PublicThreadShareError, ErrorStatus>;
+
 export interface AgentTaskCreateRequest {
   title: string;
   description?: string;
@@ -290,6 +314,15 @@ export interface AgentTaskUpdateRequest {
 }
 
 type KnownApiRouteSchema = {
+  "/public/thread-shares/:token": {
+    $get: PublicThreadShareEndpoint<ApiRouteParam<"token">, 404>;
+  };
+  "/public/thread-shares/:token/access": {
+    $post: PublicThreadShareEndpoint<
+      ApiRouteParam<"token"> & ApiRouteJson<{ password?: string }>,
+      403 | 404 | 429
+    >;
+  };
   "/setup/complete": {
     $post: JsonEndpoint<ApiRouteNoBody, { success: true }>;
   };

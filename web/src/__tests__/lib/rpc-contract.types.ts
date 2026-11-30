@@ -1,5 +1,10 @@
 import type { InferRequestType, InferResponseType } from "hono/client";
 import type {
+  PublicThreadShareError,
+  PublicThreadSharePasswordChallenge,
+  PublicThreadShareResponse,
+} from "takos-api-contract/rpc-types";
+import type {
   AgentTaskBase,
   AgentTaskResumeTarget,
   AgentTaskRunSummary,
@@ -81,6 +86,38 @@ type ThreadShareRevokeResponse = InferResponseType<
 >;
 type ThreadShareRevokeResponseIsExact = Assert<
   Equal<ThreadShareRevokeResponse, { success: true }>
+>;
+type PublicShareGet = typeof exactRpc.public["thread-shares"][":token"]["$get"];
+type PublicShareAccess = typeof exactRpc.public["thread-shares"][":token"]["access"]["$post"];
+type PublicShareGetInputIsExact = Assert<
+  SameShape<InferRequestType<PublicShareGet>, { param: { token: string } }>
+>;
+type PublicShareAccessInputIsExact = Assert<
+  SameShape<
+    InferRequestType<PublicShareAccess>,
+    { param: { token: string }; json: { password?: string } }
+  >
+>;
+type PublicShareGetStatusIsExact = Assert<
+  Equal<Awaited<ReturnType<PublicShareGet>>["status"], 200 | 401 | 404>
+>;
+type PublicShareAccessStatusIsExact = Assert<
+  Equal<Awaited<ReturnType<PublicShareAccess>>["status"], 200 | 401 | 403 | 404 | 429>
+>;
+type PublicShareGetSuccessIsExact = Assert<
+  Equal<InferResponseType<PublicShareGet, 200>, PublicThreadShareResponse>
+>;
+type PublicShareAccessSuccessIsExact = Assert<
+  Equal<InferResponseType<PublicShareAccess, 200>, PublicThreadShareResponse>
+>;
+type PublicShareGetChallengeIsExact = Assert<
+  Equal<InferResponseType<PublicShareGet, 401>, PublicThreadSharePasswordChallenge>
+>;
+type PublicShareAccessChallengeIsExact = Assert<
+  Equal<InferResponseType<PublicShareAccess, 401>, PublicThreadSharePasswordChallenge>
+>;
+type PublicShareAccessErrorIsExact = Assert<
+  Equal<InferResponseType<PublicShareAccess, 403>, PublicThreadShareError>
 >;
 type StorageListResponse = InferResponseType<
   typeof exactRpc.spaces[":spaceId"]["storage"]["$get"]
@@ -265,6 +302,36 @@ function checkThreadHistoryContract(client: typeof exactRpc): void {
     param: { id: "thread-id" },
     // @ts-expect-error GET has no JSON request body.
     json: { include_messages: "0" },
+  });
+}
+
+function checkPublicShareContract(client: typeof exactRpc): void {
+  void client.public["thread-shares"][":token"].$get({
+    param: { token: "share-token" },
+  });
+  void client.public["thread-shares"][":token"].access.$post({
+    param: { token: "share-token" },
+    json: { password: "secret" },
+  });
+  void client.public["thread-shares"][":token"].access.$post({
+    param: { token: "share-token" },
+    json: {},
+  });
+  // @ts-expect-error The public share read requires a token.
+  void client.public["thread-shares"][":token"].$get();
+  void client.public["thread-shares"][":token"].$get({
+    param: { token: "share-token" },
+    // @ts-expect-error GET does not accept a JSON body.
+    json: { password: "secret" },
+  });
+  void client.public["thread-shares"][":token"].access.$post({
+    param: { token: "share-token" },
+    // @ts-expect-error The password, when supplied, is a string.
+    json: { password: 123 },
+  });
+  // @ts-expect-error The public share has no mutation route.
+  void client.public["thread-shares"][":token"].$delete({
+    param: { token: "share-token" },
   });
 }
 
@@ -518,6 +585,7 @@ void checkSpaceModelInference;
 void checkSpaceCrudContract;
 void checkSpaceCrudInference;
 void checkThreadShareContract;
+void checkPublicShareContract;
 void checkThreadHistoryContract;
 void checkThreadHistoryInference;
 void checkThreadShareInference;
@@ -539,6 +607,15 @@ type _ThreadHistoryResponseIsExact = ThreadHistoryResponseIsExact;
 type _ThreadHistoryStatusIsExact = ThreadHistoryStatusIsExact;
 type _ThreadShareCreateResponseIsExact = ThreadShareCreateResponseIsExact;
 type _ThreadShareRevokeResponseIsExact = ThreadShareRevokeResponseIsExact;
+type _PublicShareGetInputIsExact = PublicShareGetInputIsExact;
+type _PublicShareAccessInputIsExact = PublicShareAccessInputIsExact;
+type _PublicShareGetStatusIsExact = PublicShareGetStatusIsExact;
+type _PublicShareAccessStatusIsExact = PublicShareAccessStatusIsExact;
+type _PublicShareGetSuccessIsExact = PublicShareGetSuccessIsExact;
+type _PublicShareAccessSuccessIsExact = PublicShareAccessSuccessIsExact;
+type _PublicShareGetChallengeIsExact = PublicShareGetChallengeIsExact;
+type _PublicShareAccessChallengeIsExact = PublicShareAccessChallengeIsExact;
+type _PublicShareAccessErrorIsExact = PublicShareAccessErrorIsExact;
 type _StorageListFileIsExact = StorageListFileIsExact;
 type _StorageListTruncatedIsExact = StorageListTruncatedIsExact;
 type _StorageBulkDeleteErrorsAreExact = StorageBulkDeleteErrorsAreExact;
