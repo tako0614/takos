@@ -19,7 +19,7 @@ import {
   LOCAL_DEV_DEFAULTS,
 } from "../../node-platform/env-builder.ts";
 import { createLocalTenantWorkerRuntimeRegistry } from "../tenant-worker-runtime.ts";
-import type { WorkerBinding } from "../../application/services/wfp/index.ts";
+import type { WorkerBinding } from "../tenant-binding-snapshot.ts";
 import { RUN_QUEUE_MESSAGE_VERSION } from "../../shared/types/index.ts";
 import { accounts, deployments, getDb } from "../../infra/db/index.ts";
 import { services } from "../../infra/db/schema-services.ts";
