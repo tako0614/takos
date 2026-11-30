@@ -19,7 +19,7 @@ import {
   reorderShortcuts,
   type ShortcutResourceType,
   updateShortcut,
-} from "../../../application/services/identity/shortcuts.ts";
+} from "../../../application/services/shortcuts/shortcuts.ts";
 import {
   addItemToGroup,
   createShortcutGroup,
@@ -29,7 +29,7 @@ import {
   removeItemFromGroup,
   type ShortcutItem,
   updateShortcutGroup,
-} from "../../../application/services/identity/shortcut-groups.ts";
+} from "../../../application/services/shortcuts/shortcut-groups.ts";
 // ---------------------------------------------------------------------------
 // Zod schemas
 // ---------------------------------------------------------------------------
