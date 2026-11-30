@@ -7,9 +7,7 @@ import {
   searchBodyLimit,
 } from "../middleware/body-size.ts";
 import { validateApiOpaqueRouteParams } from "../middleware/param-validation.ts";
-import spacesBase from "./spaces/routes.ts";
-import spacesStorage from "./spaces/storage.ts";
-import spacesTools from "./spaces/tools.ts";
+import spaces from "./spaces/index.ts";
 import threads from "./threads.ts";
 import runs from "./runs/routes.ts";
 import search from "./search/index.ts";
@@ -319,9 +317,7 @@ export function createApiRouter({
   apiRouter.route("/setup", setup);
   apiRouter.route("/runtime", runtime);
   apiRouter.route("/me", me);
-  apiRouter.route("/spaces", spacesBase);
-  apiRouter.route("/spaces", spacesStorage);
-  apiRouter.route("/spaces", spacesTools);
+  apiRouter.route("/spaces", spaces);
   apiRouter.route("/shortcuts", shortcuts);
   apiRouter.route("/", shortcutGroupRoutes); // Shortcut groups at /api/spaces/:id/shortcuts/groups
   registerAppApiRoutes(apiRouter);
