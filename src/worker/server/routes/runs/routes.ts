@@ -11,8 +11,8 @@ import { and, asc, eq } from "drizzle-orm";
 import {
   buildTerminalPayload,
   RUN_TERMINAL_STATUSES,
-  transitionRunTerminalAtomically,
 } from "../../../application/services/run-notifier/index.ts";
+import { transitionRunTerminalAtomically } from "../../../application/services/runs/terminal-transition.ts";
 import { generateId } from "../../../shared/utils/index.ts";
 import { checkSpaceAccess } from "../../../application/services/identity/space-access.ts";
 import {

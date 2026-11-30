@@ -12,11 +12,13 @@ import { dlqEntries, getDb, runs } from "../../infra/db/index.ts";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import {
   buildRunFailedPayload,
-  type ControlTerminalTransitionResult,
   notifyRunFailedEvent,
   type RunTerminalPayload,
-  transitionRunTerminalAtomically,
 } from "../../application/services/run-notifier/index.ts";
+import {
+  type ControlTerminalTransitionResult,
+  transitionRunTerminalAtomically,
+} from "../../application/services/runs/terminal-transition.ts";
 
 import { logError, logInfo, logWarn } from "../../shared/utils/logger.ts";
 import { affectedRowCount } from "../../shared/utils/affected-row-count.ts";
