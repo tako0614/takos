@@ -1,4 +1,3 @@
-export * from "./apps.ts";
 export * from "./explore.ts";
 export * from "./repos.ts";
 export * from "./search.ts";
