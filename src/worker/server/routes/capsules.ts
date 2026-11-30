@@ -21,11 +21,13 @@ import {
   type InstallableAppRevisionOperation,
   type InstallableAppUpstreamResponse,
   type InstallableAppInstallConfig,
+} from "../../application/services/source/installable-app-install.ts";
+import {
   listInstallableAppCapsuleServices,
   listInstallableAppCapsules,
   listInstallableAppCapsulesWithServices,
   resolveInstallableAppAccountsConfig,
-} from "../../application/services/source/installable-app-install.ts";
+} from "../../application/services/source/installable-app-accounts-read.ts";
 import {
   parseJsonBody,
   spaceAccess,

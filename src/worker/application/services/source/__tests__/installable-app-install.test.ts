@@ -7,13 +7,15 @@ import {
   applyInstallableAppRevision,
   deleteInstallableAppCapsule,
   installableAppInstallDeps,
-  listInstallableAppCapsuleServices,
-  listInstallableAppCapsules,
-  listInstallableAppCapsulesWithServices,
   planInstallableAppCapsule,
   planInstallableAppRevision,
   resolveInstallableAppInstallConfig,
 } from "../installable-app-install.ts";
+import {
+  listInstallableAppCapsuleServices,
+  listInstallableAppCapsules,
+  listInstallableAppCapsulesWithServices,
+} from "../installable-app-accounts-read.ts";
 import {
   UI_SURFACE_INTERFACE_TYPE,
   UI_SURFACE_INTERFACE_VERSION,
