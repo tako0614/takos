@@ -7,8 +7,6 @@ export {
 export {
   createWorkspace,
   deleteWorkspace,
-  ensurePersonalWorkspace,
   getOrCreatePersonalWorkspace,
-  getPersonalWorkspace,
   updateWorkspace,
 } from "./space-crud-write.ts";

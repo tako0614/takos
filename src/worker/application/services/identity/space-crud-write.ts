@@ -174,18 +174,6 @@ async function ensureDefaultOwnershipWitness(
   }).onConflictDoNothing();
 }
 
-export async function getPersonalWorkspace(
-  env: Env,
-  principalId: string,
-): Promise<SpaceListItem | null> {
-  await ensureDefaultOwnershipWitness(env.DB, principalId);
-  const workspace = await createWorkerWorkspaceCore(env.DB).resolve(
-    principalId,
-    "me",
-  );
-  return workspace ? coreWorkspaceToSpace(workspace) : null;
-}
-
 async function enqueuePersonalWorkspaceFeaturedApps(
   env: Env,
   principalId: string,
@@ -213,17 +201,14 @@ export async function getOrCreatePersonalWorkspace(
   env: Env,
   principalId: string,
 ): Promise<SpaceListItem | null> {
-  const workspace = await getPersonalWorkspace(env, principalId);
-  if (workspace) await enqueuePersonalWorkspaceFeaturedApps(env, principalId);
-  return workspace;
-}
-
-export async function ensurePersonalWorkspace(
-  env: Env,
-  principalId: string,
-): Promise<boolean> {
   await ensureDefaultOwnershipWitness(env.DB, principalId);
-  return Boolean(
-    await createWorkerWorkspaceCore(env.DB).resolve(principalId, "me"),
+  const workspace = await createWorkerWorkspaceCore(env.DB).resolve(
+    principalId,
+    "me",
   );
+  if (!workspace) return null;
+
+  const space = coreWorkspaceToSpace(workspace);
+  await enqueuePersonalWorkspaceFeaturedApps(env, principalId);
+  return space;
 }
