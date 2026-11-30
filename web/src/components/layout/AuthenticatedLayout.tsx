@@ -15,6 +15,7 @@ import { useAuth } from "../../hooks/useAuth.tsx";
 import { buildStorageNavigationState } from "../../views/storage/storage-page-state.ts";
 import { useModals } from "../../store/modal.tsx";
 import { useNavigation } from "../../store/navigation.ts";
+import { useThreadList } from "../../store/thread-list-context.tsx";
 import type { View } from "../../types/index.ts";
 import { McpToolConfirmationCenter } from "./McpToolConfirmationCenter.tsx";
 
@@ -40,6 +41,7 @@ export function AuthenticatedLayout(props: { children: JSX.Element }) {
   const auth = useAuth();
   const modal = useModals();
   const navigation = useNavigation();
+  const threads = useThreadList();
 
   createEffect(() => {
     const root = globalThis.document?.documentElement;
@@ -122,10 +124,17 @@ export function AuthenticatedLayout(props: { children: JSX.Element }) {
       }),
     onSelectThread: (thread) =>
       navigation.runSidebarAction(() => {
-        navigation.handleSelectThread(thread);
+        const spaceId = threads.spaceForThread(thread.id) ??
+          navigation.selectedSpaceId ?? undefined;
+        navigation.navigateToChat(spaceId, thread.id);
       }),
-    onDeleteThread: navigation.handleDeleteThread,
-    onToggleArchiveThread: navigation.toggleArchiveThread,
+    onDeleteThread: (threadId) =>
+      threads.deleteThread(threadId, () => {
+        if (navigation.route.threadId === threadId) {
+          navigation.navigateToChat(navigation.selectedSpaceId ?? undefined);
+        }
+      }),
+    onToggleArchiveThread: threads.toggleArchiveThread,
     onOpenAgentModal: () =>
       navigation.runSidebarAction(() => {
         modal.setShowAgentModal(true);
@@ -202,8 +211,8 @@ export function AuthenticatedLayout(props: { children: JSX.Element }) {
         activeView={navigation.route.view}
         spaceId={navigation.selectedSpaceId}
         spaces={auth.spaces}
-        threads={navigation.allThreads}
-        threadsBySpace={navigation.threadsBySpace}
+        threads={threads.allThreads}
+        threadsBySpace={threads.threadsBySpace}
         selectedThreadId={navigation.route.threadId ?? null}
         user={auth.user}
         sidebarSpace={navigation.sidebarSpace}
