@@ -7,7 +7,7 @@ use takos_agent_engine::storage::LoopStateRepository;
 use takos_agent_engine::{EngineError, Result as EngineResult};
 
 use super::ControlRpcClient;
-use crate::engine_support::UsageTracker;
+use crate::usage::UsageTracker;
 use crate::AppResult;
 
 #[derive(Clone)]

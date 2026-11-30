@@ -9,7 +9,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use takos_agent_engine::domain::LoopState;
 
-use crate::engine_support::UsageSnapshot;
+use crate::usage::UsageSnapshot;
 use crate::AppResult;
 
 mod loop_state_repository;
@@ -1587,12 +1587,12 @@ mod tests {
                 "execution_profile": "external_context",
             }),
         };
-        let usage = crate::engine_support::UsageSnapshot {
+        let usage = crate::usage::UsageSnapshot {
             input_tokens: 120,
             output_tokens: 30,
             cached_input_tokens: 20,
         };
-        let usage_tracker = Arc::new(crate::engine_support::UsageTracker::default());
+        let usage_tracker = Arc::new(crate::usage::UsageTracker::default());
         usage_tracker.restore(usage.clone());
         let fatal_error = Arc::new(Mutex::new(None));
         let repository = super::ControlRpcLoopStateRepository::new(
@@ -1620,7 +1620,7 @@ mod tests {
             .expect("checkpoint load");
         let loaded = loaded.expect("stored checkpoint");
 
-        usage_tracker.restore(crate::engine_support::UsageSnapshot::default());
+        usage_tracker.restore(crate::usage::UsageSnapshot::default());
         *fatal_error
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;

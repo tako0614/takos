@@ -5,6 +5,7 @@ mod model;
 mod redaction;
 mod skills;
 mod tool_bridge;
+mod usage;
 
 use std::collections::{HashMap, HashSet};
 use std::env;
@@ -44,6 +45,7 @@ use crate::engine_support::{
 use crate::model::{ControlRpcOpenAiRuntimeCredentialProvider, TakosModelRunner};
 use crate::skills::{build_skill_catalog, render_available_skill_context};
 use crate::tool_bridge::CompositeToolExecutor;
+use crate::usage::UsageTracker;
 
 pub type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -750,7 +752,7 @@ async fn execute_run(
 
     let engine_config = build_engine_config(&run_config)?;
     let engine_session_id = derive_engine_session_id(&bootstrap.thread_id);
-    let usage_tracker = Arc::new(engine_support::UsageTracker::default());
+    let usage_tracker = Arc::new(UsageTracker::default());
     // The admission registry owns this token so a fresh lease for the same
     // run can cancel and replace an old in-container task. The heartbeat loop
     // also cancels it when the control-plane lease/status fence returns 409.

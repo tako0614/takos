@@ -19,5 +19,6 @@ pub mod model;
 pub mod redaction;
 pub mod skills;
 pub mod tool_bridge;
+pub mod usage;
 
 pub type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;

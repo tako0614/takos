@@ -15,7 +15,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::control_rpc::{ControlRpcClient, ToolDefinition, UsagePayload};
-use crate::engine_support::UsageTracker;
+use crate::usage::{estimate_tokens, UsageTracker};
 use crate::AppResult;
 
 /// Default `OpenAI` Chat Completions endpoint. Centralised so the `mock-llm`
@@ -909,10 +909,6 @@ fn parse_tool_directive(input: &str) -> AppResult<(String, Value)> {
     Ok((name.to_string(), args))
 }
 
-fn estimate_tokens(text: &str) -> usize {
-    crate::engine_support::estimate_tokens(text)
-}
-
 fn sanitize_api_keys(keys: Vec<String>) -> Vec<String> {
     let mut sanitized = Vec::new();
     for value in keys {
@@ -1169,7 +1165,7 @@ mod tests {
         MODEL_MAX_TURN_TRANSCRIPT_BYTES, TOOL_RECOVERY_INSTRUCTION, WORKER_MAX_TOOL_RESULT_BYTES,
     };
     use crate::control_rpc::ToolDefinition;
-    use crate::engine_support::UsageTracker;
+    use crate::usage::UsageTracker;
 
     fn model_input(tool_context: Vec<String>) -> ModelInput {
         ModelInput {
