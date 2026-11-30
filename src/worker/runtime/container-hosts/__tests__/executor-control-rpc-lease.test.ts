@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { test } from "bun:test";
 import { assertEquals } from "@takos/test/assert";
 import type { Env } from "../../../shared/types/index.ts";
@@ -7,7 +8,6 @@ import {
   handleToolExecute,
   handleUpdateRunStatus,
 } from "../executor-control-rpc.ts";
-import { updateRunStatusImpl } from "../../../application/services/agent/runner-history.ts";
 import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import { dispatchControlRpc } from "../../executor-proxy-api.ts";
 import {
@@ -185,90 +185,94 @@ function makeRunNotifier(): Env["RUN_NOTIFIER"] {
   } as unknown as Env["RUN_NOTIFIER"];
 }
 
-test("updateRunStatusImpl rejects a stale lease without writing", async () => {
-  let updateCalled = false;
-  const db = makeDb({
-    run: {
-      status: "running",
-      usage: "{}",
-      output: null,
-      error: null,
-      serviceId: "lease_B",
-      leaseVersion: 1,
-    },
-    onUpdate: () => {
-      updateCalled = true;
-    },
-  });
-  const result = await updateRunStatusImpl(
-    db,
-    "run_1",
-    { inputTokens: 5, outputTokens: 5 },
-    "completed",
-    "stale output",
-    undefined,
-    { serviceId: "lease_A" },
-  );
-  assertEquals(result, { updated: false, leaseLost: true });
-  // The zombie write must never reach the UPDATE statement.
-  assertEquals(updateCalled, false);
-});
+for (const race of [
+  {
+    name: "a reclaimed lease",
+    update: "service_id = 'lease_B', lease_version = 2",
+    status: "running",
+    leaseVersion: 2,
+  },
+  {
+    name: "a terminal transition",
+    update: "status = 'cancelled', completed_at = 'terminal'",
+    status: "cancelled",
+    leaseVersion: 1,
+  },
+]) {
+  test(`a nonterminal status RPC preserves ${race.name} after its lease read`, async () => {
+    using sqlite = new Database(":memory:");
+    sqlite.exec(`
+      CREATE TABLE runs (
+        id TEXT PRIMARY KEY, status TEXT, service_id TEXT, lease_version INTEGER,
+        usage TEXT, started_at TEXT, completed_at TEXT, output TEXT, error TEXT
+      );
+      INSERT INTO runs (id, status, service_id, lease_version, usage, output)
+      VALUES ('run_1', 'running', 'lease_A', 1, '{}', 'original');
+    `);
+    const binding = {
+      prepare(query: string) {
+        const statement = sqlite.query(query);
+        return {
+          bind(...values: (string | number | null)[]) {
+            return {
+              raw: async () => statement.values(...values),
+              run: async () => {
+                sqlite.run(`UPDATE runs SET ${race.update} WHERE id = 'run_1'`);
+                return { meta: statement.run(...values) };
+              },
+            };
+          },
+        };
+      },
+    };
 
-test("updateRunStatusImpl accepts a write from the current lease", async () => {
-  let updateCalled = false;
-  const db = makeDb({
-    run: {
-      status: "running",
-      usage: "{}",
-      output: null,
-      error: null,
-      serviceId: "lease_A",
-      leaseVersion: 1,
-    },
+    const response = await handleUpdateRunStatus(
+      {
+        runId: "run_1",
+        serviceId: "lease_A",
+        leaseVersion: 1,
+        status: "running",
+        usage: { inputTokens: 5, outputTokens: 5 },
+        output: "late executor output",
+      },
+      { DB: binding } as unknown as Env,
+    );
+
+    assertEquals(response.status, 409);
+    assertEquals(
+      sqlite.query("SELECT status, lease_version, output, usage FROM runs").get(),
+      {
+        status: race.status,
+        lease_version: race.leaseVersion,
+        output: "original",
+        usage: "{}",
+      },
+    );
+  });
+}
+
+test("nonterminal status RPC also supports the local path without a lease", async () => {
+  let updated = false;
+  const DB = makeDb({
+    run: { status: "pending", serviceId: null, leaseVersion: 0 },
     updateResult: { meta: { changes: 1 } },
     onUpdate: () => {
-      updateCalled = true;
+      updated = true;
     },
   });
-  const result = await updateRunStatusImpl(
-    db,
-    "run_1",
-    { inputTokens: 5, outputTokens: 5 },
-    "completed",
-    "ok output",
-    undefined,
-    { serviceId: "lease_A" },
-  );
-  assertEquals(result, { updated: true, leaseLost: false });
-  assertEquals(updateCalled, true);
-});
 
-test("updateRunStatusImpl stays lease-agnostic when no lease is supplied", async () => {
-  let updateCalled = false;
-  const db = makeDb({
-    run: {
-      status: "running",
-      usage: "{}",
-      output: null,
-      error: null,
-      serviceId: "lease_B",
-      leaseVersion: 1,
+  const response = await handleUpdateRunStatus(
+    {
+      runId: "run_1",
+      status: "queued",
+      usage: { inputTokens: 5, outputTokens: 5 },
     },
-    updateResult: { meta: { changes: 1 } },
-    onUpdate: () => {
-      updateCalled = true;
-    },
-  });
-  const result = await updateRunStatusImpl(
-    db,
-    "run_1",
-    { inputTokens: 5, outputTokens: 5 },
-    "completed",
-    "ok output",
+    { DB } as Env,
   );
-  // No lease => no fence (in-process local-platform path); the write lands.
-  assertEquals(result.leaseLost, false);
-  assertEquals(updateCalled, true);
+
+  assertEquals(response.status, 200);
+  assertEquals(await response.json(), { success: true, updated: true });
+  assertEquals(updated, true);
 });
 
 test("handleUpdateRunStatus returns 409 when the lease was reclaimed", async () => {

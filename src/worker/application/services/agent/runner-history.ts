@@ -1,15 +1,13 @@
 /**
  * Agent Runner Messages & Conversation History
  *
- * Run status persistence, conversation history building, and
- * message-related helpers extracted from runner.ts.
+ * Conversation history building and message-related helpers.
  */
 
-import type { Env, RunStatus } from "../../../shared/types/index.ts";
-import type { AgentMessage, AgentUsage, ToolCall } from "./agent-models.ts";
+import type { Env } from "../../../shared/types/index.ts";
+import type { AgentMessage, ToolCall } from "./agent-models.ts";
 import { getDb, messages, runs, threads } from "../../../infra/db/index.ts";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
 import { resolveHistoryTokenBudget } from "./model-catalog.ts";
 import { estimateTokens } from "./prompt-budget.ts";
 import { readMessageFromR2 } from "../offload/messages.ts";
@@ -34,165 +32,6 @@ import {
   type MessageAttachmentRef,
   parseMessageAttachmentRefs,
 } from "./message-attachments.ts";
-
-// ── Run status persistence ──────────────────────────────────────────
-
-/**
- * Lease identity of the caller, threaded from the token-bound `serviceId`
- * (and, when the agent echoes it, `leaseVersion`) that executor-host stamps on
- * every control RPC body. When present, the status write is fenced to this
- * lease so a re-enqueued (zombie) container — whose proxy token stays valid for
- * STALE_PROXY_TOKEN_MS after stale-recovery reclaims the run under a NEW lease —
- * cannot clobber a run that a fresh lease now owns. Mirrors the WHERE-clause
- * fences in handleHeartbeat / handleRunFail / handleRunReset.
- */
-export type RunStatusLease = {
-  serviceId?: string | null;
-  leaseVersion?: number | null;
-};
-
-export type UpdateRunStatusResult = {
-  /** Whether the run row was written by this call (or already idempotent). */
-  updated: boolean;
-  /** True when a lease was supplied but the run is no longer owned by it. */
-  leaseLost: boolean;
-};
-
-/**
- * Update run status in the database.
- *
- * When `lease.serviceId` is supplied the update is fenced to that lease and
- * returns `{ leaseLost: true }` (the caller maps this to HTTP 409) instead of
- * silently writing on behalf of a superseded container.
- */
-export async function updateRunStatusImpl(
-  db: SqlDatabaseBinding,
-  runId: string,
-  totalUsage: AgentUsage,
-  status: RunStatus,
-  output?: string,
-  error?: string,
-  lease?: RunStatusLease,
-): Promise<UpdateRunStatusResult> {
-  const drizzleDb = getDb(db);
-  const now = new Date().toISOString();
-
-  const leaseServiceId =
-    typeof lease?.serviceId === "string" && lease.serviceId.length > 0
-      ? lease.serviceId
-      : null;
-  const leaseVersion =
-    typeof lease?.leaseVersion === "number" ? lease.leaseVersion : null;
-
-  const updateData: {
-    status: string;
-    startedAt?: string;
-    completedAt?: string;
-    output?: string;
-    error?: string;
-    usage: string;
-  } = {
-    status,
-    usage: JSON.stringify(totalUsage),
-  };
-
-  if (status === "running") {
-    updateData.startedAt = now;
-  }
-
-  if (status === "completed" || status === "failed" || status === "cancelled") {
-    updateData.completedAt = now;
-  }
-
-  if (output !== undefined) {
-    updateData.output = output;
-  }
-
-  if (error !== undefined) {
-    updateData.error = error;
-  }
-
-  if (status === "completed" || status === "failed" || status === "cancelled") {
-    const existing = await drizzleDb
-      .select({
-        status: runs.status,
-        usage: runs.usage,
-        output: runs.output,
-        error: runs.error,
-        serviceId: runs.serviceId,
-        leaseVersion: runs.leaseVersion,
-      })
-      .from(runs)
-      .where(eq(runs.id, runId))
-      .get();
-
-    // Lease fence: reject a terminal write from a superseded lease before it
-    // can flip a reclaimed run's status / output / usage.
-    if (leaseServiceId !== null) {
-      if (
-        !existing ||
-        existing.serviceId !== leaseServiceId ||
-        (leaseVersion !== null && existing.leaseVersion !== leaseVersion)
-      ) {
-        return { updated: false, leaseLost: true };
-      }
-    }
-
-    if (
-      existing?.status === status &&
-      existing.usage === updateData.usage &&
-      (output === undefined || existing.output === output) &&
-      (error === undefined || existing.error === error)
-    ) {
-      return { updated: true, leaseLost: false };
-    }
-  }
-
-  const conditions = [eq(runs.id, runId)];
-  if (status === "completed" || status === "failed" || status === "cancelled") {
-    // Every terminal transition is a compare-and-set from the active executor
-    // state. This prevents two terminal reporters on the same lease (or a
-    // user cancellation racing completion) from rewriting one another.
-    conditions.push(eq(runs.status, "running"));
-  } else {
-    conditions.push(
-      sql`${runs.status} NOT IN ('completed', 'failed', 'cancelled')`,
-    );
-  }
-  if (leaseServiceId !== null) {
-    conditions.push(eq(runs.serviceId, leaseServiceId));
-    if (leaseVersion !== null) {
-      conditions.push(eq(runs.leaseVersion, leaseVersion));
-    }
-  }
-
-  const result = await drizzleDb
-    .update(runs)
-    .set(updateData)
-    .where(and(...conditions));
-  const updated = affectedRowCount(result) > 0;
-  if (updated || leaseServiceId === null) {
-    return { updated, leaseLost: false };
-  }
-
-  // 0 rows with a lease present: distinguish a lost lease (the run was
-  // reclaimed under a new serviceId/leaseVersion) from a rejected state
-  // transition. The caller treats `updated: false` as a conflict even when the
-  // lease still matches, so terminal states cannot be overwritten.
-  const current = await drizzleDb
-    .select({
-      serviceId: runs.serviceId,
-      leaseVersion: runs.leaseVersion,
-    })
-    .from(runs)
-    .where(eq(runs.id, runId))
-    .get();
-  const leaseLost =
-    !current ||
-    current.serviceId !== leaseServiceId ||
-    (leaseVersion !== null && current.leaseVersion !== leaseVersion);
-  return { updated: false, leaseLost };
-}
 
 // ── Conversation history helpers ────────────────────────────────────
 
