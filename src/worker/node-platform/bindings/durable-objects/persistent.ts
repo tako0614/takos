@@ -1,10 +1,10 @@
-import type { DurableObjectStub } from "../shared/types/bindings.ts";
+import type { DurableObjectStub } from "../../../shared/types/bindings.ts";
 import {
   createInMemoryDurableObjectNamespace,
   type InMemoryDurableObjectNamespace,
-} from "./in-memory-bindings.ts";
-import { readJsonFile, writeJsonFile } from "../node-platform/bindings/json-state.ts";
-import { logWarn } from "../shared/utils/logger.ts";
+} from "./in-memory.ts";
+import { readJsonFile, writeJsonFile } from "../json-state.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 
 export function createPersistentDurableObjectNamespace(
   stateFile: string,

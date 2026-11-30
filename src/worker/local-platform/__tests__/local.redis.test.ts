@@ -11,7 +11,7 @@ import {
 import {
   resetRedisClientForTests,
   setRedisClientFactoryForTests,
-} from "../redis-bindings.ts";
+} from "../../node-platform/bindings/redis-client.ts";
 import type { RoutingTarget } from "../../application/services/routing/routing-models.ts";
 
 type Store = {

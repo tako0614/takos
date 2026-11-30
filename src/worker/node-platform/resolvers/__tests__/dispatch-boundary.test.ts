@@ -128,6 +128,11 @@ for (
       binding: "object-store",
       cloudAdapters: ["s3-object-store", "gcs-object-store"],
     },
+    {
+      resolver: "queue",
+      binding: "queue",
+      cloudAdapters: ["sqs-queue", "pubsub-queue"],
+    },
   ]
 ) {
   test(`Node ${resolver} resolution uses its own bindings and loads cloud adapters lazily`, async () => {
@@ -150,6 +155,18 @@ for (
       equal(graph.has(file), true, `${file} is unreachable`);
       equal(eagerGraph.has(file), false, `${file} loads eagerly`);
     }
+  });
+}
+
+for (const resolver of ["durable-object", "routing"]) {
+  test(`Node ${resolver} resolution does not load local startup modules`, async () => {
+    const graph = await collectRelativeImportGraph(
+      `node-platform/resolvers/${resolver}-resolver.ts`,
+    );
+    deepStrictEqual(
+      [...graph].filter((file) => file.startsWith("local-platform/")),
+      [],
+    );
   });
 }
 

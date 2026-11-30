@@ -17,7 +17,7 @@ import {
   LOCAL_QUEUE_RETRY_LIMITS,
   type LocalQueueName,
   type LocalQueueRecord,
-} from "./queue-runtime.ts";
+} from "../node-platform/bindings/queue/runtime.ts";
 import { logDebug, logError, logInfo } from "../shared/utils/logger.ts";
 import { buildNodeWorkerPlatform } from "../platform/adapters/node.ts";
 import type { PlatformScheduledEvent } from "../shared/types/bindings.ts";

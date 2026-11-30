@@ -2,8 +2,8 @@ import { createClient } from "redis";
 import type {
   DurableObjectNamespace,
   DurableObjectStub,
-} from "../shared/types/bindings.ts";
-import { logWarn } from "../shared/utils/logger.ts";
+} from "../../../shared/types/bindings.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 
 type RedisClient = ReturnType<typeof createClient>;
 

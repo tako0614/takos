@@ -83,7 +83,7 @@ async function createBackendQueueAdapter(
           `Message queue binding "${binding.name}" requires REDIS_URL for Redis-backed delivery`,
         );
       }
-      const { createRedisQueue } = await import("./redis-bindings.ts");
+      const { createRedisQueue } = await import("../node-platform/bindings/queue/redis.ts");
       return createRedisQueue(redisUrl, binding.queue_name || binding.name);
     }
     case "persistent":

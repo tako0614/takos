@@ -1,7 +1,7 @@
 import type {
   MessageQueueBatch,
   MessageQueueBinding,
-} from "../shared/types/bindings.ts";
+} from "../../../shared/types/bindings.ts";
 
 export const LOCAL_QUEUE_NAMES = {
   run: "takos-runs",

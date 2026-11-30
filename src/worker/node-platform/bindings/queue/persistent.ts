@@ -1,7 +1,7 @@
-import type { MessageQueueBinding } from "../shared/types/bindings.ts";
-import type { LocalQueue, LocalQueueRecord } from "./queue-runtime.ts";
-import { readJsonFile, writeJsonFile } from "../node-platform/bindings/json-state.ts";
-import { logWarn } from "../shared/utils/logger.ts";
+import type { MessageQueueBinding } from "../../../shared/types/bindings.ts";
+import type { LocalQueue, LocalQueueRecord } from "./runtime.ts";
+import { readJsonFile, writeJsonFile } from "../json-state.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 
 type QueueState<T = unknown> = {
   messages: T[];

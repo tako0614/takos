@@ -57,7 +57,7 @@ import type {
   KvStoreBinding,
 } from "../shared/types/bindings.ts";
 import type { RoutingStore } from "../shared/types/routing.ts";
-import { disposeRedisClient } from "../local-platform/redis-bindings.ts";
+import { disposeRedisClient } from "./bindings/redis-client.ts";
 
 import {
   DEFAULT_LOCAL_DOMAINS,

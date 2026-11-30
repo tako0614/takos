@@ -52,8 +52,10 @@ type LocalPlatformTestHooks = {
   } | null;
 };
 
-function prepareQueueMocks(): void {
+function installBootstrapTestHooks(): () => void {
   const hooks = globalThis as typeof globalThis & LocalPlatformTestHooks;
+  const previousMiniflare = hooks.__TAKOS_TEST_MINIFLARE__;
+  const previousQueueAdapter = hooks.__TAKOS_TEST_BACKEND_QUEUE_ADAPTER__;
   hooks.__TAKOS_TEST_MINIFLARE__ = { Miniflare: MockMiniflare };
   hooks.__TAKOS_TEST_BACKEND_QUEUE_ADAPTER__ = (binding) => {
     if (binding.queue_backend !== "sqs") {
@@ -64,6 +66,18 @@ function prepareQueueMocks(): void {
       sendBatch: () => queueMocks.sqsSendBatch(),
       receive: () => Promise.resolve(null),
     };
+  };
+  return () => {
+    if (previousMiniflare === undefined) {
+      delete hooks.__TAKOS_TEST_MINIFLARE__;
+    } else {
+      hooks.__TAKOS_TEST_MINIFLARE__ = previousMiniflare;
+    }
+    if (previousQueueAdapter === undefined) {
+      delete hooks.__TAKOS_TEST_BACKEND_QUEUE_ADAPTER__;
+    } else {
+      hooks.__TAKOS_TEST_BACKEND_QUEUE_ADAPTER__ = previousQueueAdapter;
+    }
   };
 }
 
@@ -132,11 +146,12 @@ async function withLocalBootstrapEnv(
   setEnv("TAKOS_LOCAL_DATA_DIR", tempDataDir);
   deleteEnv("AWS_REGION");
   await disposeNodePlatformState({ clearData: true });
-  prepareQueueMocks();
+  const restoreTestHooks = installBootstrapTestHooks();
 
   try {
     await fn({ tempDataDir });
   } finally {
+    restoreTestHooks();
     restoreOriginalBootstrapEnv();
     await disposeNodePlatformState();
     if (tempDataDir) {
