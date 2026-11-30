@@ -9,7 +9,7 @@ import {
 } from "../middleware/body-size.ts";
 import { validateApiOpaqueRouteParams } from "../middleware/param-validation.ts";
 import spaces from "./spaces/index.ts";
-import threads from "./threads.ts";
+import threads from "./threads/routes.ts";
 import runs from "./runs/routes.ts";
 import search from "./search/index.ts";
 import indexRoutes from "./index/routes.ts";
