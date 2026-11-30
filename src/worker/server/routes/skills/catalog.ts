@@ -1,19 +1,22 @@
-import type { Hono } from "hono";
-import type { SpaceAccessRouteEnv } from "./route-auth.ts";
-import { spaceAccess } from "./route-auth.ts";
+import { spaceAccess } from "../route-auth.ts";
 import {
   getManagedSkillCatalogEntry,
   listManagedSkillsCatalog,
   listSkillContext,
-} from "../../application/services/source/skills.ts";
+} from "../../../application/services/source/skills.ts";
 import {
   getSkillIdParam,
-  getSkillLocaleInput,
   type SkillsContext,
-} from "./skills-shared.ts";
+  type SkillsRouter,
+} from "./context.ts";
 import { NotFoundError } from "@takos/worker-platform-utils/errors";
 
-type SkillsRouter = Hono<SpaceAccessRouteEnv>;
+function getSkillLocaleInput(c: SkillsContext) {
+  return {
+    preferredLocale: c.req.query("locale"),
+    acceptLanguage: c.req.header("accept-language") ?? null,
+  };
+}
 
 async function skillContextHandler(c: SkillsContext) {
   const { space } = c.get("access");
