@@ -18,6 +18,7 @@ import type {
   ThreadHistoryEvent,
   ThreadHistoryFocus,
   ThreadHistoryRunNode,
+  ThreadHistoryResponse,
   ThreadHistoryTaskContext,
 } from "../../../shared/types/index.ts";
 import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
@@ -40,11 +41,7 @@ import { chunkForInClause } from "../../../shared/utils/in-clause.ts";
  */
 const MAX_THREAD_HISTORY_RUNS = 500;
 
-type PendingSessionDiffSummary = {
-  sessionId: string;
-  sessionStatus: string;
-  git_mode: boolean;
-} | null;
+type PendingSessionDiffSummary = ThreadHistoryResponse["pendingSessionDiff"];
 
 type HistoryTaskRow = {
   id: string;
@@ -360,17 +357,7 @@ export async function getThreadHistory(
     includeMessages?: boolean;
     rootRunId?: string | null;
   },
-): Promise<{
-  messages: Awaited<ReturnType<typeof listThreadMessages>>["messages"];
-  total: number;
-  limit: number;
-  offset: number;
-  runs: ThreadHistoryRunNode[];
-  focus: ThreadHistoryFocus;
-  activeRun: ThreadHistoryRunNode["run"] | null;
-  pendingSessionDiff: PendingSessionDiffSummary;
-  taskContext: ThreadHistoryTaskContext | null;
-}> {
+): Promise<ThreadHistoryResponse> {
   const includeMessages = options.includeMessages !== false;
   const rootRunId = options.rootRunId?.trim() || null;
   const { messages, total } = includeMessages

@@ -46,6 +46,8 @@ export type {
   ThreadHistoryChildRunSummary,
   ThreadHistoryEvent,
   ThreadHistoryFocus,
+  ThreadHistoryQuery,
+  ThreadHistoryResponse,
   ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
 } from "../../../../worker/shared/types/thread-history.ts";

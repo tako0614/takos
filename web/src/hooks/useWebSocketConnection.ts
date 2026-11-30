@@ -1,6 +1,6 @@
 import { type Accessor, createEffect, createSignal, type Setter, untrack } from "solid-js";
 import type { TranslationKey } from "../store/i18n.ts";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 import { createLatestRequest } from "../lib/createLatestRequest.ts";
 import type { UseMessagePollingResult } from "./useMessagePolling.ts";
 import type {
@@ -211,7 +211,7 @@ export function useWebSocketConnection({
       (connection.rootRunIdRef.current || currentRunIdRef.current) === rootRunId);
 
     try {
-      const historyRes = await rpc.threads[":id"].history.$get({
+      const historyRes = await exactRpc.threads[":id"].history.$get({
         param: { id: currentThreadId },
         query: {
           limit: "100",
@@ -220,13 +220,7 @@ export function useWebSocketConnection({
           root_run_id: rootRunId,
         },
       });
-      const historyData = await rpcJson<{
-        runs: ThreadHistoryRunNode[];
-        focus: ThreadHistoryFocus | null;
-        pendingSessionDiff: PendingSessionDiffSummary | null;
-        activeRun: Run | null;
-        taskContext: ThreadHistoryTaskContext | null;
-      }>(historyRes, { isCurrent: claim.won });
+      const historyData = await rpcJson(historyRes, { isCurrent: claim.won });
       if (!claim.won()) return;
       const runsById = new Map(
         historyData.runs.map((
@@ -272,18 +266,11 @@ export function useWebSocketConnection({
     try {
       const currentThreadId = threadId();
       const stillCurrent = () => isMountedRef.current && threadId() === currentThreadId && isCurrent?.() !== false;
-      const res = await rpc.threads[":id"].history.$get({
+      const res = await exactRpc.threads[":id"].history.$get({
         param: { id: currentThreadId },
         query: { limit: "100", offset: "0" },
       });
-      const data = await rpcJson<{
-        messages: Message[];
-        runs: ThreadHistoryRunNode[];
-        focus: ThreadHistoryFocus | null;
-        activeRun: Run | null;
-        pendingSessionDiff: PendingSessionDiffSummary | null;
-        taskContext: ThreadHistoryTaskContext | null;
-      }>(res, { isCurrent: stillCurrent });
+      const data = await rpcJson(res, { isCurrent: stillCurrent });
       if (!stillCurrent()) return;
       if (!data || !Array.isArray(data.messages) || !Array.isArray(data.runs) ||
         !data.messages.every((message) => message && typeof message.id === "string" &&

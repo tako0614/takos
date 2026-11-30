@@ -126,6 +126,8 @@ export type {
   ThreadHistoryChildRunSummary,
   ThreadHistoryEvent,
   ThreadHistoryFocus,
+  ThreadHistoryQuery,
+  ThreadHistoryResponse,
   ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
   ThreadStatus,

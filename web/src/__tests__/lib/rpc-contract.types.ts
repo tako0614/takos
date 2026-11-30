@@ -1,10 +1,12 @@
-import type { InferResponseType } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 import type {
   AgentTaskBase,
   AgentTaskResumeTarget,
   AgentTaskRunSummary,
   Space,
   SpaceStorageFile,
+  ThreadHistoryQuery,
+  ThreadHistoryResponse,
 } from "takos-api-contract/shared/types";
 import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 
@@ -53,6 +55,17 @@ type SpaceDeleteResponseIsExact = Assert<
 >;
 type ThreadShareListResponse = InferResponseType<
   typeof exactRpc.threads[":id"]["shares"]["$get"]
+>;
+type ThreadHistoryGet = typeof exactRpc.threads[":id"]["history"]["$get"];
+type ThreadHistoryRequest = InferRequestType<ThreadHistoryGet>;
+type ThreadHistoryRequestQueryIsExact = Assert<
+  Equal<NonNullable<ThreadHistoryRequest["query"]>, ThreadHistoryQuery>
+>;
+type ThreadHistoryResponseIsExact = Assert<
+  Equal<InferResponseType<ThreadHistoryGet>, ThreadHistoryResponse>
+>;
+type ThreadHistoryStatusIsExact = Assert<
+  Equal<Awaited<ReturnType<ThreadHistoryGet>>["status"], 200>
 >;
 type ThreadShareListResponseIsExact = Assert<
   Equal<ThreadShareListResponse["shares"][number]["mode"], "public" | "password">
@@ -228,6 +241,46 @@ function checkThreadShareContract(client: typeof exactRpc): void {
     // @ts-expect-error Revoke requires both path parameters.
     param: { id: "thread-id" },
   });
+}
+
+function checkThreadHistoryContract(client: typeof exactRpc): void {
+  void client.threads[":id"].history.$get({ param: { id: "thread-id" } });
+  void client.threads[":id"].history.$get({
+    param: { id: "thread-id" },
+    query: { limit: "100", offset: "0", include_messages: "0", root_run_id: "run-id" },
+  });
+  // @ts-expect-error A thread id is required.
+  void client.threads[":id"].history.$get({ query: { limit: "100" } });
+  void client.threads[":id"].history.$get({
+    param: { id: "thread-id" },
+    // @ts-expect-error The validator accepts string pagination values.
+    query: { limit: 100 },
+  });
+  void client.threads[":id"].history.$get({
+    param: { id: "thread-id" },
+    // @ts-expect-error Undeclared query keys are not part of the contract.
+    query: { unexpected: "value" },
+  });
+  void client.threads[":id"].history.$get({
+    param: { id: "thread-id" },
+    // @ts-expect-error GET has no JSON request body.
+    json: { include_messages: "0" },
+  });
+}
+
+async function checkThreadHistoryInference(client: typeof exactRpc): Promise<void> {
+  const response = await client.threads[":id"].history.$get({
+    param: { id: "thread-id" },
+  });
+  const data = await rpcJson(response);
+  const count: number = data.total;
+  const focusRunId: string | null = data.focus.latest_run_id;
+  const messageContent: string = data.messages[0].content;
+  void count;
+  void focusRunId;
+  void messageContent;
+  // @ts-expect-error The history response has no shares collection.
+  void data.shares;
 }
 
 async function checkThreadShareInference(client: typeof exactRpc): Promise<void> {
@@ -465,6 +518,8 @@ void checkSpaceModelInference;
 void checkSpaceCrudContract;
 void checkSpaceCrudInference;
 void checkThreadShareContract;
+void checkThreadHistoryContract;
+void checkThreadHistoryInference;
 void checkThreadShareInference;
 void checkStorageManagementContract;
 void checkStorageManagementInference;
@@ -479,6 +534,9 @@ type _SpaceCreateResponseIsExact = SpaceCreateResponseIsExact;
 type _SpaceUpdateResponseIsExact = SpaceUpdateResponseIsExact;
 type _SpaceDeleteResponseIsExact = SpaceDeleteResponseIsExact;
 type _ThreadShareListResponseIsExact = ThreadShareListResponseIsExact;
+type _ThreadHistoryRequestQueryIsExact = ThreadHistoryRequestQueryIsExact;
+type _ThreadHistoryResponseIsExact = ThreadHistoryResponseIsExact;
+type _ThreadHistoryStatusIsExact = ThreadHistoryStatusIsExact;
 type _ThreadShareCreateResponseIsExact = ThreadShareCreateResponseIsExact;
 type _ThreadShareRevokeResponseIsExact = ThreadShareRevokeResponseIsExact;
 type _StorageListFileIsExact = StorageListFileIsExact;

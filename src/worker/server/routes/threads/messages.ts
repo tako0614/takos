@@ -5,6 +5,7 @@ import {
   InternalError,
 } from "@takos/worker-platform-utils/errors";
 import type { Env } from "../../../shared/types/index.ts";
+import type { ThreadHistoryQuery } from "../../../shared/types/thread-history.ts";
 import type { BaseVariables } from "../route-auth.ts";
 import { parsePagination } from "../../../shared/utils/index.ts";
 import { logError } from "../../../shared/utils/logger.ts";
@@ -31,6 +32,14 @@ const historyQuerySchema = z.object({
   include_messages: z.string().optional(),
   root_run_id: z.string().optional(),
 });
+
+type SameType<Left, Right> =
+  (<Value>() => Value extends Left ? 1 : 2) extends
+    (<Value>() => Value extends Right ? 1 : 2) ? true : false;
+type Assert<Value extends true> = Value;
+type _HistoryQuerySchemaMatchesContract = Assert<
+  SameType<z.output<typeof historyQuerySchema>, ThreadHistoryQuery>
+>;
 
 const messageSearchQuerySchema = z.object({
   q: z.string().optional(),

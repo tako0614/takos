@@ -7,13 +7,11 @@ import {
   untrack,
 } from "solid-js";
 import { type TranslationKey, useI18n } from "../store/i18n.ts";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 import { createLatestRequest } from "../lib/createLatestRequest.ts";
 import type {
   Message,
-  Run,
   ThreadHistoryFocus,
-  ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
 } from "../types/index.ts";
 import type {
@@ -234,23 +232,12 @@ export function useChatSession({
         const offset = currentFocusSequence != null
           ? Math.max(0, currentFocusSequence - Math.floor(limit / 2))
           : 0;
-        const res = await rpc.threads[":id"].history.$get({
+        const res = await exactRpc.threads[":id"].history.$get({
           param: { id: currentThreadId },
           query: { limit: String(limit), offset: String(offset) },
         });
         responseStatus = res.status;
-        const data = await rpcJson<{
-          messages: Message[];
-          runs: ThreadHistoryRunNode[];
-          focus: ThreadHistoryFocus | null;
-          activeRun: Run | null;
-          pendingSessionDiff: {
-            sessionId: string;
-            sessionStatus: string;
-            git_mode: boolean;
-          } | null;
-          taskContext: ThreadHistoryTaskContext | null;
-        }>(res, { isCurrent: claim.won });
+        const data = await rpcJson(res, { isCurrent: claim.won });
 
         if (!claim.won()) return;
 

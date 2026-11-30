@@ -7,6 +7,10 @@ import type {
   AgentTaskStatus,
 } from "../../worker/shared/types/agent-tasks.ts";
 import type { ThreadShareRecord } from "./shared/types/index.ts";
+import type {
+  ThreadHistoryQuery,
+  ThreadHistoryResponse,
+} from "../../worker/shared/types/thread-history.ts";
 
 export type { ThreadShareRecord } from "./shared/types/index.ts";
 
@@ -410,6 +414,12 @@ type KnownApiRouteSchema = {
         password_required: boolean;
       },
       201
+    >;
+  };
+  "/threads/:id/history": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"id"> & { query?: ThreadHistoryQuery },
+      ThreadHistoryResponse
     >;
   };
   "/threads/:id/shares": {
