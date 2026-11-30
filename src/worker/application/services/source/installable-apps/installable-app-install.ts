@@ -1,9 +1,8 @@
-import { readEnvString } from "./featured-app-validation.ts";
 import { applyExpectedCanonicalRun } from "./installable-app-run-apply.ts";
 import {
   takosumiCapsulePath,
   takosumiCapsuleDestroyPlanPath,
-} from "../takosumi-control-paths.ts";
+} from "../../takosumi-control-paths.ts";
 import type { InstallableAppRevisionOperation } from "./installable-app-plan-coordination.ts";
 import {
   exactPlanReference,
@@ -41,10 +40,10 @@ export function resolveInstallableAppInstallConfig(
   env: InstallableAppInstallEnv,
 ): InstallableAppInstallConfig | null {
   const controlUrl =
-    readEnvString(env.TAKOSUMI_ACCOUNTS_INTERNAL_URL) ??
-    readEnvString(env.TAKOSUMI_ACCOUNTS_URL);
-  const token = readEnvString(env.TAKOSUMI_ACCOUNTS_TOKEN);
-  const accountId = readEnvString(env.TAKOS_APP_INSTALL_ACCOUNT_ID);
+    readString(env.TAKOSUMI_ACCOUNTS_INTERNAL_URL) ??
+    readString(env.TAKOSUMI_ACCOUNTS_URL);
+  const token = readString(env.TAKOSUMI_ACCOUNTS_TOKEN);
+  const accountId = readString(env.TAKOS_APP_INSTALL_ACCOUNT_ID);
   const configured = Boolean(controlUrl || token || accountId);
   if (!configured) return null;
   return {

@@ -8,16 +8,12 @@ import {
   deleteInstallableAppCapsule,
   installableAppInstallDeps,
   resolveInstallableAppInstallConfig,
-} from "../installable-app-install.ts";
-import {
   planInstallableAppCapsule,
   planInstallableAppRevision,
-} from "../installable-app-plan-coordination.ts";
-import {
   listInstallableAppCapsuleServices,
   listInstallableAppCapsules,
   listInstallableAppCapsulesWithServices,
-} from "../installable-app-accounts-read.ts";
+} from "../installable-apps/index.ts";
 import {
   UI_SURFACE_INTERFACE_TYPE,
   UI_SURFACE_INTERFACE_VERSION,

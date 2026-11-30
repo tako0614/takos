@@ -27,7 +27,7 @@ import {
 import { getUISidebarItems } from "../../../application/services/platform/ui-extensions.ts";
 import { resolveRuntimeInterfaceAuthorization } from "../../../application/services/platform/runtime-interface-authorization.ts";
 import { toWorkspaceResponse } from "../../../application/services/identity/response-formatters.ts";
-import { processFeaturedAppPreinstallJobs } from "../../../application/services/source/featured-app-catalog.ts";
+import { processFeaturedAppPreinstallJobs } from "../../../application/services/source/featured-apps/index.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { threads } from "../../../infra/db/schema.ts";

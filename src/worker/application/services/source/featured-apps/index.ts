@@ -1,27 +1,25 @@
-/**
- * Featured app catalog orchestration and public API surface.
- *
- * Implementation is split across:
- * - `featured-app-catalog-types.ts` — shared types
- * - `featured-app-validation.ts` — pure validators / normalizers
- * - `featured-app-catalog-internal.ts` — error classes, cache, deps
- * - `featured-app-resolution.ts` — env / DB / fallback catalog resolution
- *   and status reporting
- * - `featured-app-preinstall-jobs.ts` — operator-enabled preinstall Capsule lifecycle
- *   (apply / save / clear / enqueue / process)
- */
+import type {
+  FeaturedAppCatalogEnv,
+  FeaturedAppReconcileStatus,
+} from "./featured-app-catalog-types.ts";
+import { readFeaturedAppPreinstallJobsStatus } from "./featured-app-preinstall-jobs.ts";
+import { resolveFeaturedAppCatalogStatus } from "./featured-app-resolution.ts";
 
 export {
   clearFeaturedAppCatalogCache,
+  clearFeaturedAppCatalogEntries,
+  invalidateCatalogCache,
+  saveFeaturedAppCatalogEntries,
+} from "./catalog-store.ts";
+
+export {
   featuredAppCatalogDeps,
   hasFeaturedAppCatalogEnvOverride,
-  invalidateCatalogCache,
   isFeaturedAppCatalogConfigError,
   isFeaturedAppCatalogInvalidError,
 } from "./featured-app-catalog-internal.ts";
 
 export {
-  getFeaturedAppReconcileStatus,
   resolveFeaturedAppCatalog,
   resolveFeaturedAppCatalogForBootstrap,
   resolveFeaturedAppInstallConfig,
@@ -30,11 +28,9 @@ export {
 
 export {
   applyFeaturedAppInstallation,
-  clearFeaturedAppCatalogEntries,
   enqueueFeaturedAppPreinstallJob,
   preinstallFeaturedAppsForSpace,
   processFeaturedAppPreinstallJobs,
-  saveFeaturedAppCatalogEntries,
 } from "./featured-app-preinstall-jobs.ts";
 
 export type {
@@ -51,3 +47,13 @@ export type {
   FeaturedAppReconcileStatus,
   FeaturedAppRuntimeMode,
 } from "./featured-app-catalog-types.ts";
+
+export async function getFeaturedAppReconcileStatus(
+  env: FeaturedAppCatalogEnv,
+): Promise<FeaturedAppReconcileStatus> {
+  const [catalog, jobs] = await Promise.all([
+    resolveFeaturedAppCatalogStatus(env),
+    readFeaturedAppPreinstallJobsStatus(env),
+  ]);
+  return { catalog, jobs };
+}

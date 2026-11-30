@@ -1,7 +1,7 @@
 import {
   GROUP_NAME_REQUIREMENTS,
   isValidGroupName,
-} from "../../../shared/utils/naming-utils.ts";
+} from "../../../../shared/utils/naming-utils.ts";
 
 import type {
   FeaturedAppBackend,

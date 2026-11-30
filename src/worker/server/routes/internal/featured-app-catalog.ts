@@ -6,7 +6,7 @@ import {
   hasFeaturedAppCatalogEnvOverride,
   isFeaturedAppCatalogInvalidError,
   saveFeaturedAppCatalogEntries,
-} from "../../../application/services/source/featured-app-catalog.ts";
+} from "../../../application/services/source/featured-apps/index.ts";
 import { internalAccessFailure } from "./access.ts";
 
 function isFeaturedAppCatalogSaveValidationError(error: unknown): boolean {

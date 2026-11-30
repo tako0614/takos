@@ -1,9 +1,8 @@
-import { readEnvString } from "./featured-app-validation.ts";
 import {
   fetchCapsuleWorkloadServices,
   projectCapsuleUiSurfaceServices,
   type CapsuleWorkloadServiceSummary,
-} from "./takosumi-workload-services.ts";
+} from "../takosumi-workload-services.ts";
 import {
   takosumiAppsPath,
   takosumiCapsulePath,
@@ -11,7 +10,7 @@ import {
   takosumiSourcesPath,
   takosumiWorkspaceCapsulesPath,
   takosumiWorkspaceUiSurfacesPath,
-} from "../takosumi-control-paths.ts";
+} from "../../takosumi-control-paths.ts";
 import {
   DEFAULT_ENVIRONMENT,
   fetchControlJson,
@@ -30,16 +29,15 @@ export function resolveInstallableAppAccountsConfig(
   env: InstallableAppInstallEnv,
 ): InstallableAppAccountsConfig | null {
   const baseUrl =
-    readEnvString(env.TAKOSUMI_ACCOUNTS_INTERNAL_URL) ??
-    readEnvString(env.TAKOSUMI_ACCOUNTS_URL) ??
-    readEnvString(env.OIDC_DISCOVERY_URL) ??
-    readEnvString(env.OIDC_ISSUER_URL);
+    readString(env.TAKOSUMI_ACCOUNTS_INTERNAL_URL) ??
+    readString(env.TAKOSUMI_ACCOUNTS_URL) ??
+    readString(env.OIDC_DISCOVERY_URL) ??
+    readString(env.OIDC_ISSUER_URL);
   if (!baseUrl) return null;
+  const token = readString(env.TAKOSUMI_ACCOUNTS_TOKEN);
   return {
     baseUrl: normalizeHttpUrl(baseUrl, "TAKOSUMI_ACCOUNTS_URL"),
-    ...(readEnvString(env.TAKOSUMI_ACCOUNTS_TOKEN)
-      ? { token: readEnvString(env.TAKOSUMI_ACCOUNTS_TOKEN) }
-      : {}),
+    ...(token ? { token } : {}),
   };
 }
 

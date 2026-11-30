@@ -5,7 +5,7 @@ import type {
   CatalogType,
   ParsedCatalogTags,
 } from "./explore-types.ts";
-import type { FeaturedAppCatalogEntry } from "./featured-app-catalog.ts";
+import type { FeaturedAppCatalogEntry } from "./featured-apps/index.ts";
 import type { CatalogCapsuleRecord } from "./explore-catalog-accounts.ts";
 import type { CapsuleWorkloadServiceSummary } from "./takosumi-workload-services.ts";
 import type { CapsuleWireStatus } from "../../../../contracts/external/takosumi-capsule-status.ts";

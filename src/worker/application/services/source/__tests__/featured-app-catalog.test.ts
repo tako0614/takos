@@ -22,7 +22,7 @@ import {
   resolveFeaturedAppCatalogForBootstrap,
   resolveFeaturedAppInstallConfig,
   saveFeaturedAppCatalogEntries,
-} from "../featured-app-catalog.ts";
+} from "../featured-apps/index.ts";
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
@@ -1983,7 +1983,7 @@ test("preinstallFeaturedAppsForSpace honors the kill switch even when env entrie
 
 test("invalidateCatalogCache drops the in-memory cache entry for a DB binding", async () => {
   const { getCatalogCacheEntry, invalidateCatalogCache, setCatalogCacheEntry } =
-    await import("../featured-app-catalog-internal.ts");
+    await import("../featured-apps/catalog-store.ts");
 
   const dbBinding = {} as Env["DB"];
   setCatalogCacheEntry(dbBinding, {
@@ -1999,7 +1999,7 @@ test("invalidateCatalogCache drops the in-memory cache entry for a DB binding", 
 
 test("saveFeaturedAppCatalogEntries invalidates the cache before reseeding fresh data", async () => {
   const { getCatalogCacheEntry, setCatalogCacheEntry } =
-    await import("../featured-app-catalog-internal.ts");
+    await import("../featured-apps/catalog-store.ts");
   const originalGetDb = featuredAppCatalogDeps.getDb;
   clearFeaturedAppCatalogCache();
   const db = {
@@ -2067,7 +2067,7 @@ test("saveFeaturedAppCatalogEntries invalidates the cache before reseeding fresh
 
 test("clearFeaturedAppCatalogEntries invalidates the cache before reseeding empty state", async () => {
   const { getCatalogCacheEntry, setCatalogCacheEntry } =
-    await import("../featured-app-catalog-internal.ts");
+    await import("../featured-apps/catalog-store.ts");
   const originalGetDb = featuredAppCatalogDeps.getDb;
   clearFeaturedAppCatalogCache();
   const db = {
