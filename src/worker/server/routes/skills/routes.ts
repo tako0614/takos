@@ -1,0 +1,11 @@
+import { Hono } from "hono";
+import type { SpaceAccessRouteEnv } from "../route-auth.ts";
+import { registerSkillCatalogRoutes } from "./catalog.ts";
+import { registerSkillCrudRoutes } from "./crud.ts";
+
+const skills = new Hono<SpaceAccessRouteEnv>();
+
+registerSkillCrudRoutes(skills);
+registerSkillCatalogRoutes(skills);
+
+export default skills;

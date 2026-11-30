@@ -15,7 +15,7 @@ import runs from "./runs/routes.ts";
 import search from "./search/index.ts";
 import indexRoutes from "./index/routes.ts";
 import memories from "./memories/index.ts";
-import skills from "./skills.ts";
+import skills from "./skills/routes.ts";
 import notifications from "./notifications/index.ts";
 import { registerAppApiRoutes } from "./apps/index.ts";
 import shortcuts, { shortcutGroupRoutes } from "./shortcuts/index.ts";

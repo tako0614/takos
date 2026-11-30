@@ -1,31 +1,125 @@
-import type { Hono } from "hono";
-import type { SpaceAccessRouteEnv } from "./route-auth.ts";
-import { spaceAccess } from "./route-auth.ts";
+import { and, eq, ne } from "drizzle-orm";
+import { z } from "zod";
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "@takos/worker-platform-utils/errors";
+import { getDb } from "../../../infra/db/index.ts";
+import { skills as skillsTable } from "../../../infra/db/schema.ts";
+import { spaceAccess } from "../route-auth.ts";
 import {
   createSkill,
   deleteSkillByName,
   formatSkill,
+  getSkill,
+  getSkillByName,
   listSkills,
+  SkillMetadataValidationError,
   updateSkill,
   updateSkillByName,
   updateSkillEnabled,
   updateSkillEnabledByName,
-} from "../../application/services/source/skills.ts";
-import {
-  assertSkillNameAvailable,
-  createSkillSchema,
-  getSkillIdParam,
-  getSkillNameParam,
-  patchSkillSchema,
-  requireSkillById,
-  requireSkillByName,
-  rethrowSkillMutationError,
-  type SkillsContext,
-  updateSkillSchema,
-  validateJson,
-} from "./skills-shared.ts";
+} from "../../../application/services/source/skills.ts";
+import { getSkillIdParam, type SkillsContext, type SkillsRouter } from "./context.ts";
 
-type SkillsRouter = Hono<SpaceAccessRouteEnv>;
+const createSkillSchema = z.object({
+  name: z.string().min(1, "name is required"),
+  description: z.string().optional(),
+  instructions: z.string().min(1, "instructions is required"),
+  triggers: z.array(z.string()).optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+const updateSkillSchema = z.object({
+  name: z.string().min(1, "name must not be empty").optional(),
+  description: z.string().optional(),
+  instructions: z.string().min(1, "instructions must not be empty").optional(),
+  triggers: z.array(z.string()).optional(),
+  metadata: z.record(z.unknown()).optional(),
+  enabled: z.boolean().optional(),
+});
+
+const patchSkillSchema = z.object({
+  enabled: z.boolean().optional(),
+});
+
+function getSkillNameParam(c: SkillsContext): string {
+  const skillName = c.req.param("skillName");
+  if (!skillName) throw new Error("skillName param is required");
+  return decodeURIComponent(skillName);
+}
+
+async function validateJson<T extends z.ZodTypeAny>(
+  c: SkillsContext,
+  schema: T,
+): Promise<z.infer<T>> {
+  const result = schema.safeParse(await c.req.json());
+  if (!result.success) {
+    throw new ValidationError("Validation error");
+  }
+  return result.data;
+}
+
+async function requireSkillByName(
+  c: SkillsContext,
+  skillName: string,
+) {
+  const { space } = c.get("access");
+  const skill = await getSkillByName(
+    c.env.DB,
+    space.id,
+    skillName,
+  );
+  if (!skill) {
+    throw new NotFoundError("Skill");
+  }
+  return skill;
+}
+
+async function requireSkillById(
+  c: SkillsContext,
+  skillId: string,
+) {
+  const { space } = c.get("access");
+  const skill = await getSkill(c.env.DB, space.id, skillId);
+  if (!skill) {
+    throw new NotFoundError("Skill");
+  }
+  return skill;
+}
+
+async function assertSkillNameAvailable(
+  c: SkillsContext,
+  name: string,
+  exceptSkillId?: string,
+) {
+  const { space } = c.get("access");
+  const db = getDb(c.env.DB);
+  const conditions = [
+    eq(skillsTable.accountId, space.id),
+    eq(skillsTable.name, name.trim()),
+  ];
+  const existing = await db.select({ id: skillsTable.id }).from(skillsTable)
+    .where(
+      exceptSkillId
+        ? and(...conditions, ne(skillsTable.id, exceptSkillId))
+        : and(...conditions),
+    )
+    .get();
+
+  if (existing) {
+    throw new ConflictError("Skill with this name already exists");
+  }
+}
+
+function rethrowSkillMutationError(error: unknown): never {
+  if (error instanceof SkillMetadataValidationError) {
+    throw new BadRequestError(error.message, error.details);
+  }
+  throw error;
+}
 
 async function listSkillsHandler(c: SkillsContext) {
   const { space } = c.get("access");
