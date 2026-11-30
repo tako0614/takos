@@ -186,9 +186,6 @@
       "@takos/worker-shared/utils/rate-limiter": [
         "./src/worker/shared/utils/rate-limiter.ts"
       ],
-      "@takos/worker-shared/utils/service-client": [
-        "./src/worker/shared/utils/service-client.ts"
-      ],
       "@takos/worker-shared/utils/git-bucket": [
         "./src/worker/shared/utils/git-bucket.ts"
       ],
