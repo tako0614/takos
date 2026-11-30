@@ -169,20 +169,19 @@ export function useChatSession({
     attachedFiles: () => files.attachedFiles,
     setAttachedFiles: files.setAttachedFiles,
     isLoading: () => ws.isLoading,
-    rootRunIdRef: ws.rootRunIdRef,
-    closeWebSocket: ws.closeWebSocket,
-    currentRunIdRef: ws.currentRunIdRef,
-    lastEventIdRef: ws.lastEventIdRef,
+    resetRunForSend: () => {
+      ws.resetRunConnection(() => {
+        retireHistoryRecovery();
+        polling.abortPendingFetch();
+      });
+      ws.resetStreamingState();
+    },
     resetStreamingState: ws.resetStreamingState,
     setIsLoading: ws.setIsLoading,
     setCurrentRun: ws.setCurrentRun,
     startWebSocket: ws.startWebSocket,
     syncThreadAfterSendFailure: ws.syncThreadAfterSendFailure,
     messagesCountRef: polling.messagesCountRef,
-    abortPendingFetch: () => {
-      retireHistoryRecovery();
-      polling.abortPendingFetch();
-    },
     setMessages: polling.setMessages,
     setError: setChatError,
     uploadChatAttachments: attachments.uploadChatAttachments,
@@ -201,10 +200,7 @@ export function useChatSession({
     const recoveryIntent = historyRecoveryIntents.claim(isCurrent);
     setHistoryRetry(null);
 
-    ws.rootRunIdRef.current = null;
-    ws.closeWebSocket();
-    ws.currentRunIdRef.current = null;
-    ws.lastEventIdRef.current = 0;
+    ws.resetRunConnection();
     ws.setSessionDiff(null);
     polling.setMessages([]);
     ws.setIsLoading(false);

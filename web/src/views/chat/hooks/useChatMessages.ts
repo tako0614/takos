@@ -23,15 +23,12 @@ export interface UseChatMessagesOptions {
   selectedModel: Accessor<string>;
   onUpdateTitle: (title: string) => void;
   onRecoveryIntent?: () => void;
+  resetRunForSend: () => void;
   // From useFileAttachment
   attachedFiles: Accessor<File[]>;
   setAttachedFiles: (files: File[]) => void;
   // From useWebSocketConnection
   isLoading: Accessor<boolean>;
-  rootRunIdRef: { current: string | null };
-  closeWebSocket: () => void;
-  currentRunIdRef: { current: string | null };
-  lastEventIdRef: { current: number };
   resetStreamingState: () => void;
   setIsLoading: Setter<boolean>;
   setCurrentRun: Setter<Run | null>;
@@ -39,7 +36,6 @@ export interface UseChatMessagesOptions {
   syncThreadAfterSendFailure: (isCurrent?: () => boolean) => Promise<ChatSendSyncResult | undefined>;
   // From useMessagePolling
   messagesCountRef: { current: number };
-  abortPendingFetch: () => void;
   setMessages: Setter<Message[]>;
   setError: (value: string | null) => void;
   // From useChatAttachments
@@ -69,20 +65,16 @@ export function useChatMessages({
   selectedModel,
   onUpdateTitle,
   onRecoveryIntent,
+  resetRunForSend,
   attachedFiles,
   setAttachedFiles,
   isLoading,
-  rootRunIdRef,
-  closeWebSocket,
-  currentRunIdRef,
-  lastEventIdRef,
   resetStreamingState,
   setIsLoading,
   setCurrentRun,
   startWebSocket,
   syncThreadAfterSendFailure,
   messagesCountRef,
-  abortPendingFetch,
   setMessages,
   setError,
   uploadChatAttachments,
@@ -182,12 +174,7 @@ export function useChatMessages({
       mime_type: file.type || null,
       size: file.size,
     }));
-    rootRunIdRef.current = null;
-    closeWebSocket();
-    abortPendingFetch();
-    currentRunIdRef.current = null;
-    lastEventIdRef.current = 0;
-    resetStreamingState();
+    resetRunForSend();
     setInput("");
     setAttachedFiles([]);
     setIsLoading(true);
