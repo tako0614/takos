@@ -20,7 +20,7 @@ import {
   slidesAuthorJaMarkdown,
   writingDraftEnMarkdown,
   writingDraftJaMarkdown,
-} from "./prompt-assets.generated.ts";
+} from "../../prompt-assets.generated.ts";
 
 interface ManagedSkillLocaleContent {
   name: string;

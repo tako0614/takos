@@ -9,7 +9,7 @@ import {
   modeReviewerMarkdown,
   responseGuidelinesMarkdown,
   toolRuntimeRulesMarkdown,
-} from "./prompt-assets.generated.ts";
+} from "../../prompt-assets.generated.ts";
 
 const TOOL_RUNTIME_RULES = toolRuntimeRulesMarkdown.trim();
 const RESPONSE_GUIDELINES = responseGuidelinesMarkdown.trim();

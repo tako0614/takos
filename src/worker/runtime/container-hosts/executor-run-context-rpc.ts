@@ -12,7 +12,7 @@ import {
   resolveSkillPlanForRun,
 } from "../../application/services/agent/skills.ts";
 import { listDetailedSkillContext } from "../../application/services/source/skills.ts";
-import { listSkillTemplates } from "../../application/services/agent/skill-templates.ts";
+import { listSkillTemplates } from "../../application/services/skills/skill-templates.ts";
 import { listMcpServers } from "../../application/services/platform/mcp.ts";
 import type { Env } from "../../shared/types/index.ts";
 import { classifyProxyError, err, ok } from "./executor-utils.ts";
