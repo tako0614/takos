@@ -34,14 +34,14 @@ async function verifySharingLifetime() {
     { createClient }, { Hono }, { parseHTML }, { build }, { default: solid },
     { createContext, runInContext }, { ensureServerMigrations },
     { createPreparedStatement, createSequentialBatch }, { createThread },
-    { default: sharesRoutes }, { isAppError, AuthenticationError },
+    { default: threadsRoutes }, { isAppError, AuthenticationError },
   ] = await Promise.all([
     import("@libsql/client"), import("hono"), import("linkedom"), import("vite"),
     import("vite-plugin-solid"), import("node:vm"),
     import("../../src/worker/local-platform/d1-migrations.ts"),
     import("../../src/worker/local-platform/d1-prepared-statement.ts"),
     import("../../src/worker/application/services/threads/thread-service.ts"),
-    import("../../src/worker/server/routes/threads/shares.ts"),
+    import("../../src/worker/server/routes/threads/routes.ts"),
     import("../../src/worker/platform-utils/errors.ts"),
   ]);
   const output = await mkdtemp(join(tmpdir(), "takos-chat-sharing-ui-"));
@@ -78,7 +78,7 @@ async function verifySharingLifetime() {
       if (isAppError(error)) return c.json(error.toResponse(), error.statusCode as 400 | 401 | 403 | 404 | 500);
       throw error;
     });
-    app.route("/api", sharesRoutes);
+    app.route("/api", threadsRoutes);
     const requests: Array<{ path: string; method: string; status: number }> = [];
     let hold: { path: string; method: string; started: () => void; released: Promise<void> } | undefined;
     const holdResponse = (path: string, method: string) => {

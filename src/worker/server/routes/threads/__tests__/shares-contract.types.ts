@@ -4,7 +4,7 @@ import type {
   hc,
 } from "hono/client";
 import type { ExactApiRoutes } from "../../../../../contracts/public/rpc-types.ts";
-import type threadSharesRoutes from "../shares.ts";
+import type { registerThreadShareRoutes } from "../shares.ts";
 
 type Equal<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends
@@ -17,7 +17,8 @@ type Normalize<Request> = Request extends object
   ? { [Key in keyof Request]: Normalize<Request[Key]> }
   : Request;
 
-type Server = ReturnType<typeof hc<typeof threadSharesRoutes>>;
+type ThreadShareRoutes = ReturnType<typeof registerThreadShareRoutes>;
+type Server = ReturnType<typeof hc<ThreadShareRoutes>>;
 type Public = ReturnType<typeof hc<ExactApiRoutes>>;
 
 type ServerCreate = Server["threads"][":id"]["share"]["$post"];

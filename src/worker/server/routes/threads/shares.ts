@@ -1,4 +1,4 @@
-import { Hono, type Hono as HonoType } from "hono";
+import type { Hono as HonoType } from "hono";
 import { z } from "zod";
 import {
   BadRequestError,
@@ -130,9 +130,3 @@ export function registerThreadShareRoutes(app: ThreadsRouter) {
     return c.json({ success: true }, 200);
   });
 }
-
-const threadSharesRoutes = registerThreadShareRoutes(
-  new Hono<{ Bindings: Env; Variables: BaseVariables }>(),
-);
-
-export default threadSharesRoutes;
