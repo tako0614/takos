@@ -1,7 +1,7 @@
 // Projects a decrypted tenant snapshot into Miniflare binding options.
 // Cache identity, runtime startup, consumers, and disposal stay in the registry.
 import { getEnv } from "@takos/worker-platform-utils/runtime-env";
-import type { WorkerBinding } from "../application/services/wfp/index.ts";
+import type { WorkerBinding } from "./tenant-binding-snapshot.ts";
 import { resolveGoogleCloudProjectFromProcess } from "../platform/gcp-project.ts";
 import {
   createAiServiceHandler,

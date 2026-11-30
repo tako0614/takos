@@ -1,7 +1,7 @@
 import { deleteEnv, envObject, getEnv, setEnv } from "@takos/worker-platform-utils/runtime-env";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
-import type { WorkerBinding } from "../application/services/wfp/index.ts";
+import type { WorkerBinding } from "./tenant-binding-snapshot.ts";
 import { CF_COMPATIBILITY_DATE } from "../shared/constants/app.ts";
 import { createForwardingFetcher } from "./url-registry.ts";
 import type {

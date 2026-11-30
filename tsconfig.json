@@ -273,9 +273,6 @@
       "takos-worker/core/cloudflare-api": [
         "./src/worker/application/services/cloudflare/api-client.ts"
       ],
-      "takos-worker/core/wfp-client": [
-        "./src/worker/application/services/wfp/client.ts"
-      ],
       "takos-worker/server/routes": [
         "./src/worker/server/routes/index.ts"
       ],
@@ -344,9 +341,6 @@
       ],
       "takos-worker/platform/adapters/workers": [
         "./src/worker/platform/adapters/workers.ts"
-      ],
-      "takos-worker/platform/backends/cloudflare": [
-        "./src/worker/platform/backends/cloudflare/index.ts"
       ],
       "takos-worker/platform/backends/node/pdf-render": [
         "./src/worker/platform/backends/node/pdf-render.ts"

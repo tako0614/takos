@@ -4,7 +4,7 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "@takos/test/assert";
-import type { WorkerBinding } from "../../application/services/wfp/index.ts";
+import type { WorkerBinding } from "../tenant-binding-snapshot.ts";
 import { projectMiniflareBindings } from "../miniflare-binding-projection.ts";
 import type { DeploymentRuntimeRecord } from "../miniflare-bindings.ts";
 

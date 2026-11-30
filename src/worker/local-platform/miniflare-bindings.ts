@@ -8,7 +8,7 @@ import type {
   ObjectStoreBinding,
   SqlDatabaseBinding,
 } from "../shared/types/bindings.ts";
-import type { WorkerBinding } from "../application/services/wfp/index.ts";
+import type { WorkerBinding } from "./tenant-binding-snapshot.ts";
 import { deployments, getDb } from "../infra/db/index.ts";
 import { services } from "../infra/db/schema-services.ts";
 import {
