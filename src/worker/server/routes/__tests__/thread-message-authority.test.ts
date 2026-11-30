@@ -12,6 +12,7 @@ import {
 import { ensureServerMigrations } from "../../../local-platform/d1-migrations.ts";
 import { createPreparedStatement, createSequentialBatch } from "../../../local-platform/d1-prepared-statement.ts";
 import type { Env, Thread, User } from "../../../shared/types/index.ts";
+import type { ThreadHistoryResponse } from "../../../shared/types/thread-history.ts";
 import type { ObjectStoreBinding, SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import { isAppError, type BaseVariables } from "../route-auth.ts";
 import threadsRoutes from "../threads/routes.ts";
@@ -198,6 +199,67 @@ test("normal user input survives while client tool fields are dropped and foreig
     expect(JSON.parse(saved.messages[0].metadata)).toEqual({ draftSource: "chat" });
     expect(saved.messages[0].tool_calls).toBeNull();
     expect(saved.messages[0].tool_call_id).toBeNull();
+  });
+});
+
+test("thread history keeps its query defaults, message suppression, run scope, and response shape", async () => {
+  await withThread(async ({ database, request, threadId }) => {
+    for (const content of ["First", "Second"]) {
+      expect((await request(`/threads/${threadId}/messages`, messageBody({ role: "user", content }))).status).toBe(201);
+    }
+    const firstRunId = `run_${threadId}_first`;
+    const secondRunId = `run_${threadId}_second`;
+    for (const runId of [firstRunId, secondRunId]) {
+      await database.prepare(
+        `INSERT INTO runs (id, thread_id, account_id, status, root_thread_id, root_run_id, created_at)
+         VALUES (?, ?, ?, 'completed', ?, ?, ?)`,
+      ).bind(runId, threadId, OWNER, threadId, runId, NOW).run();
+    }
+
+    const defaultResponse = await request(`/threads/${threadId}/history`);
+    expect(defaultResponse.status).toBe(200);
+    expect(defaultResponse.headers.get("content-type")).toContain("application/json");
+    const full = await defaultResponse.json() as ThreadHistoryResponse;
+    expect(Object.keys(full).sort()).toEqual([
+      "messages", "total", "limit", "offset", "runs", "focus", "activeRun",
+      "pendingSessionDiff", "taskContext",
+    ].sort());
+    expect(full.messages.map((message) => message.content)).toEqual(["First", "Second"]);
+    expect([full.total, full.limit, full.offset]).toEqual([2, 100, 0]);
+    expect(full.runs.map((node) => node.run.id).sort()).toEqual([firstRunId, secondRunId].sort());
+    expect(full.focus).toEqual({
+      latest_run_id: secondRunId,
+      latest_active_run_id: null,
+      latest_failed_run_id: null,
+      latest_completed_run_id: secondRunId,
+      resume_run_id: secondRunId,
+    });
+    expect(full.activeRun).toBeNull();
+
+    const scopedResponse = await request(
+      `/threads/${threadId}/history?limit=1&offset=1&root_run_id=${firstRunId}`,
+    );
+    expect(scopedResponse.status).toBe(200);
+    const scoped = await scopedResponse.json() as ThreadHistoryResponse;
+    expect(scoped.messages.map((message) => message.content)).toEqual(["Second"]);
+    expect([scoped.total, scoped.limit, scoped.offset]).toEqual([2, 1, 1]);
+    expect(scoped.runs.map((node) => node.run.id)).toEqual([firstRunId]);
+
+    const includedResponse = await request(
+      `/threads/${threadId}/history?include_messages=anything`,
+    );
+    expect(includedResponse.status).toBe(200);
+    const included = await includedResponse.json() as ThreadHistoryResponse;
+    expect(included.messages.map((message) => message.content)).toEqual(["First", "Second"]);
+
+    const suppressedResponse = await request(
+      `/threads/${threadId}/history?limit=999&offset=1&include_messages=0&root_run_id=${secondRunId}`,
+    );
+    expect(suppressedResponse.status).toBe(200);
+    const suppressed = await suppressedResponse.json() as ThreadHistoryResponse;
+    expect(suppressed.messages).toEqual([]);
+    expect([suppressed.total, suppressed.limit, suppressed.offset]).toEqual([0, 200, 1]);
+    expect(suppressed.runs.map((node) => node.run.id)).toEqual([secondRunId]);
   });
 });
 

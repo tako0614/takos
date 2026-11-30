@@ -154,6 +154,42 @@ test("exact thread share calls preserve list, create, and revoke requests", asyn
   }
 });
 
+test("exact thread history calls preserve GET path, query, and empty body", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: Array<{ path: string; method: string; body: BodyInit | null | undefined }> = [];
+  try {
+    globalThis.fetch = ((input, init) => {
+      requests.push({
+        path: String(input),
+        method: init?.method ?? "GET",
+        body: init?.body,
+      });
+      return Promise.resolve(new Response(JSON.stringify({ messages: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
+    }) as typeof fetch;
+    await exactRpc.threads[":id"].history.$get({
+      param: { id: "thread-id" },
+      query: { limit: "100", offset: "0" },
+    });
+    await exactRpc.threads[":id"].history.$get({
+      param: { id: "thread-id" },
+      query: { limit: "100", offset: "0", include_messages: "0", root_run_id: "run-id" },
+    });
+    assertEquals(requests, [
+      { path: "/api/threads/thread-id/history?limit=100&offset=0", method: "GET", body: undefined },
+      {
+        path: "/api/threads/thread-id/history?limit=100&offset=0&include_messages=0&root_run_id=run-id",
+        method: "GET",
+        body: undefined,
+      },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("exact space CRUD calls keep the existing POST, PATCH, and DELETE requests", async () => {
   const originalFetch = globalThis.fetch;
   const requests: Array<{ path: string; method: string; body: string | null }> = [];

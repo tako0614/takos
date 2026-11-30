@@ -1,6 +1,14 @@
 import type { ArtifactType } from "./artifacts.ts";
 import type { Run, RunStatus } from "./runs.ts";
 import type { AgentTaskPriority, AgentTaskStatus } from "./agent-tasks.ts";
+import type { Message } from "./threads.ts";
+
+export interface ThreadHistoryQuery {
+  limit?: string;
+  offset?: string;
+  include_messages?: string;
+  root_run_id?: string;
+}
 
 export interface ThreadHistoryArtifactSummary {
   id: string;
@@ -53,4 +61,20 @@ export interface ThreadHistoryTaskContext {
   title: string;
   status: AgentTaskStatus;
   priority: AgentTaskPriority;
+}
+
+export interface ThreadHistoryResponse {
+  messages: Message[];
+  total: number;
+  limit: number;
+  offset: number;
+  runs: ThreadHistoryRunNode[];
+  focus: ThreadHistoryFocus;
+  activeRun: Run | null;
+  pendingSessionDiff: {
+    sessionId: string;
+    sessionStatus: string;
+    git_mode: boolean;
+  } | null;
+  taskContext: ThreadHistoryTaskContext | null;
 }
