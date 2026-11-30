@@ -1,9 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import type {
-  ReviewerType,
-  ReviewStatus,
-} from "../../../shared/types/index.ts";
+import type { ReviewStatus } from "../../../shared/types/index.ts";
 import { generateId } from "../../../shared/utils/index.ts";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
 import { AppError, BadRequestError } from "@takos/worker-platform-utils/errors";
@@ -18,104 +15,14 @@ import {
 } from "../../../application/services/pull-requests/ai-review.ts";
 import { createNotification } from "../../../application/services/notifications/service.ts";
 
-import type { PullRequestCommentDto, PullRequestReviewDto } from "./dto.ts";
-import { AI_USER_LITE, buildUserLiteMap, resolveActorLite } from "./dto.ts";
+import {
+  buildUserLiteMap,
+  toAiCommentDto,
+  toAiReviewDto,
+  toReviewDto,
+} from "./dto.ts";
 import { logError, logWarn } from "../../../shared/utils/logger.ts";
 import { InternalError, NotFoundError } from "@takos/worker-platform-utils/errors";
-import { textDate } from "../../../shared/utils/db-guards.ts";
-
-function toReviewStatus(value: string): ReviewStatus {
-  if (
-    value === "approved" || value === "changes_requested" ||
-    value === "commented"
-  ) {
-    return value;
-  }
-  return "commented";
-}
-
-function toReviewerType(value: string): ReviewerType {
-  if (value === "user" || value === "ai") {
-    return value;
-  }
-  return "user";
-}
-
-function toReviewDto(
-  review: {
-    id: string;
-    prId: string;
-    reviewerType: string;
-    reviewerId: string | null;
-    status: string;
-    body: string | null;
-    analysis: string | null;
-    createdAt: string | Date;
-  },
-  userMap: Map<string, { id: string; name: string; avatar_url: string | null }>,
-): PullRequestReviewDto {
-  return {
-    id: review.id,
-    pr_id: review.prId,
-    reviewer_type: toReviewerType(review.reviewerType),
-    reviewer_id: review.reviewerId,
-    status: toReviewStatus(review.status),
-    body: review.body,
-    analysis: review.analysis,
-    created_at: textDate(review.createdAt),
-    author: resolveActorLite({
-      actorType: review.reviewerType,
-      actorId: review.reviewerId,
-      userMap,
-    }),
-  };
-}
-
-function toAiReviewDto(review: {
-  id: string;
-  pr_id: string;
-  reviewer_type: string;
-  reviewer_id: string | null;
-  status: string;
-  body: string | null;
-  analysis: string | null;
-  created_at: string;
-}): PullRequestReviewDto {
-  return {
-    id: review.id,
-    pr_id: review.pr_id,
-    reviewer_type: review.reviewer_type === "ai" ? "ai" : "user",
-    reviewer_id: review.reviewer_id,
-    status: toReviewStatus(review.status),
-    body: review.body,
-    analysis: review.analysis,
-    created_at: review.created_at,
-    author: AI_USER_LITE,
-  };
-}
-
-function toAiCommentDto(comment: {
-  id: string;
-  pr_id: string;
-  author_type: string;
-  author_id: string | null;
-  content: string;
-  file_path: string | null;
-  line_number: number | null;
-  created_at: string;
-}): PullRequestCommentDto {
-  return {
-    id: comment.id,
-    pr_id: comment.pr_id,
-    author_type: comment.author_type === "ai" ? "ai" : "user",
-    author_id: comment.author_id,
-    body: comment.content,
-    path: comment.file_path,
-    line: comment.line_number,
-    created_at: comment.created_at,
-    author: AI_USER_LITE,
-  };
-}
 
 export default new Hono<AuthenticatedRouteEnv>()
   .post(

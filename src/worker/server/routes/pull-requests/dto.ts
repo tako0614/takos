@@ -1,6 +1,8 @@
 import type {
   AuthorType,
   PullRequestStatus,
+  ReviewerType,
+  ReviewStatus,
 } from "../../../shared/types/index.ts";
 import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
 import type { pullRequests } from "../../../infra/db/schema.ts";
@@ -152,6 +154,95 @@ export function resolveActorLite(options: {
   }
 
   return UNKNOWN_USER_LITE;
+}
+
+type ReviewRecord = {
+  id: string;
+  prId: string;
+  reviewerType: string;
+  reviewerId: string | null;
+  status: string;
+  body: string | null;
+  analysis: string | null;
+  createdAt: string | Date;
+};
+
+type CommentRecord = {
+  id: string;
+  prId: string;
+  authorType: string;
+  authorId: string | null;
+  content: string;
+  filePath: string | null;
+  lineNumber: number | null;
+  createdAt: string | Date;
+};
+
+function toReviewStatus(value: string): ReviewStatus {
+  if (
+    value === "approved" || value === "changes_requested" ||
+    value === "commented"
+  ) {
+    return value;
+  }
+  return "commented";
+}
+
+function toReviewerType(value: string): ReviewerType {
+  if (value === "user" || value === "ai") {
+    return value;
+  }
+  return "user";
+}
+
+export function toReviewDto(
+  review: ReviewRecord,
+  userMap: Map<string, UserLiteDto>,
+): PullRequestReviewDto {
+  return {
+    id: review.id,
+    pr_id: review.prId,
+    reviewer_type: toReviewerType(review.reviewerType),
+    reviewer_id: review.reviewerId,
+    status: toReviewStatus(review.status),
+    body: review.body,
+    analysis: review.analysis,
+    created_at: textDate(review.createdAt),
+    author: resolveActorLite({
+      actorType: review.reviewerType,
+      actorId: review.reviewerId,
+      userMap,
+    }),
+  };
+}
+
+/** Format a newly created AI review without changing its historical fallback. */
+export function toAiReviewDto(review: ReviewRecord): PullRequestReviewDto {
+  return {
+    id: review.id,
+    pr_id: review.prId,
+    reviewer_type: review.reviewerType === "user" ? "user" : "ai",
+    reviewer_id: review.reviewerId,
+    status: toReviewStatus(review.status),
+    body: review.body,
+    analysis: review.analysis,
+    created_at: textDate(review.createdAt),
+    author: AI_USER_LITE,
+  };
+}
+
+export function toAiCommentDto(comment: CommentRecord): PullRequestCommentDto {
+  return {
+    id: comment.id,
+    pr_id: comment.prId,
+    author_type: comment.authorType === "user" ? "user" : "ai",
+    author_id: comment.authorId,
+    body: comment.content,
+    path: comment.filePath,
+    line: comment.lineNumber,
+    created_at: textDate(comment.createdAt),
+    author: AI_USER_LITE,
+  };
 }
 
 export function toPullRequestRecord(record: PrRecord): PullRequestRecord {
