@@ -1,4 +1,4 @@
-import { sourceServiceDeps } from "./deps.ts";
+import { validatePathSegment } from "../../../shared/utils/path-validation.ts";
 import { MAX_PATH_LENGTH, StorageError } from "./space-storage-shared.ts";
 
 export function normalizePath(path: string): string {
@@ -51,7 +51,7 @@ export function ensureValidStorageName(
   name: string,
   errorMessage: string,
 ): string {
-  if (!sourceServiceDeps.validatePathSegment(name)) {
+  if (!validatePathSegment(name)) {
     throw new StorageError(errorMessage, "VALIDATION");
   }
   return name;

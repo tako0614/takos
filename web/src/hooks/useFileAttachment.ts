@@ -17,7 +17,7 @@ export interface UseFileAttachmentResult {
 
 /**
  * Per-file upload cap mirrored from the server default
- * (`MAX_FILE_SIZE` in `src/worker/.../space-storage-shared.ts`). The
+ * (`MAX_FILE_SIZE` in `services/space-storage/space-storage-shared.ts`). The
  * server remains the authoritative gate; this only avoids round-tripping
  * obvious oversize files.
  */

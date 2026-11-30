@@ -5,7 +5,7 @@ import type {
 import { accountStorageFiles } from "../../../infra/db/index.ts";
 import type { Database } from "../../../infra/db/index.ts";
 import { and, eq, sql } from "drizzle-orm";
-import { sourceServiceDeps } from "./deps.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 import { getStorageDb } from "./space-storage-shared.ts";
 import { buildDescendantPathPattern } from "./space-storage-paths.ts";
 
@@ -37,7 +37,7 @@ export function logPathMutationRollbackFailure(
   label: "Rename" | "Move",
   error: unknown,
 ): void {
-  sourceServiceDeps.logWarn(
+  logWarn(
     `${label} rollback of parent update failed (non-critical)`,
     {
       module: "space-storage",
@@ -137,7 +137,7 @@ export async function cleanupOrphanedUploads(
       try {
         await deleteR2Objects(r2Bucket, r2Keys);
       } catch (err) {
-        sourceServiceDeps.logWarn(
+        logWarn(
           "object-store orphan cleanup failed (non-critical)",
           {
             module: "space-storage",

@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import type { AuthenticatedRouteEnv } from "../route-auth.ts";
 import type { OAuthContext } from "../../middleware/oauth-auth.ts";
 import type { ApiBearerScopeName } from "../../../shared/types/api-scopes.ts";
-import { StorageError } from "../../../application/services/source/space-storage.ts";
+import { StorageError } from "../../../application/services/space-storage/index.ts";
 import {
   BadGatewayError,
   BadRequestError,

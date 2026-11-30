@@ -14,7 +14,7 @@ import {
   MAX_FILE_SIZE,
   StorageError,
   uploadPendingFileContent,
-} from "../../../application/services/source/space-storage.ts";
+} from "../../../application/services/space-storage/index.ts";
 import {
   BadRequestError,
   InternalError,

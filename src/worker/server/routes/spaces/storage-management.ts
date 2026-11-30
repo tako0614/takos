@@ -12,8 +12,8 @@ import {
   moveAndRenameStorageItem,
   moveStorageItem,
   renameStorageItem,
-} from "../../../application/services/source/space-storage.ts";
-import type { StorageFileResponse } from "../../../application/services/source/space-storage.ts";
+} from "../../../application/services/space-storage/index.ts";
+import type { StorageFileResponse } from "../../../application/services/space-storage/index.ts";
 import {
   BadRequestError,
   NotFoundError,
