@@ -1,4 +1,4 @@
-import type { Language } from "../i18n.ts";
+export type Language = "ja" | "en";
 
 /**
  * Single source of truth for the persisted UI-language key and the

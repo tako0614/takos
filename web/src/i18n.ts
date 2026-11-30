@@ -1,7 +1,8 @@
 import { ja } from "./i18n/ja.ts";
 import { en } from "./i18n/en.ts";
+import type { Language } from "./lib/locale.ts";
 
-export type Language = "ja" | "en";
+export type { Language };
 
 export const translations = {
   ja,
