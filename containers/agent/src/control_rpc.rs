@@ -1,20 +1,19 @@
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, io};
 
-use async_trait::async_trait;
 use reqwest::StatusCode;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use takos_agent_engine::domain::LoopState;
-use takos_agent_engine::ids::{LoopId, SessionId};
-use takos_agent_engine::storage::LoopStateRepository;
-use takos_agent_engine::{EngineError, Result as EngineResult};
 
-use crate::engine_support::{UsageSnapshot, UsageTracker};
+use crate::engine_support::UsageSnapshot;
 use crate::AppResult;
+
+mod loop_state_repository;
+pub use loop_state_repository::ControlRpcLoopStateRepository;
 
 /// Connect + read timeout for control-plane RPC calls. Picked to be short
 /// enough that a stalled control plane can't keep an agent run wedged forever
@@ -678,96 +677,6 @@ impl ControlRpcClient {
             status: Some(status),
             message: format!("failed to decode {path} response: {err}; body={text}"),
         })
-    }
-}
-
-#[derive(Clone)]
-pub struct ControlRpcLoopStateRepository {
-    client: ControlRpcClient,
-    usage_tracker: Arc<UsageTracker>,
-    fatal_error: Arc<Mutex<Option<String>>>,
-}
-
-impl ControlRpcLoopStateRepository {
-    pub fn new(
-        client: ControlRpcClient,
-        usage_tracker: Arc<UsageTracker>,
-        fatal_error: Arc<Mutex<Option<String>>>,
-    ) -> Self {
-        Self {
-            client,
-            usage_tracker,
-            fatal_error,
-        }
-    }
-
-    pub async fn load_current(&self) -> AppResult<Option<LoopState>> {
-        let (checkpoint, usage, fatal_error) = self.client.load_engine_checkpoint().await?;
-        self.usage_tracker.restore(usage);
-        *self
-            .fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = fatal_error;
-        Ok(checkpoint)
-    }
-}
-
-#[async_trait]
-impl LoopStateRepository for ControlRpcLoopStateRepository {
-    async fn save_checkpoint(&self, state: LoopState) -> EngineResult<()> {
-        let usage = self.usage_tracker.snapshot();
-        let fatal_error = self
-            .fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
-        // The engine already committed a Running checkpoint immediately before
-        // invoking this tool node. Once its remote outcome becomes uncertain,
-        // leave that safe pointer untouched instead of replacing it with a
-        // reasonless Cancelled/Failed checkpoint. This is also rollback-safe:
-        // a v1 Worker can drop the v2 fatal field, but recovery re-enters only
-        // the operation-ledger lookup, which cannot replay the mutation/model.
-        if fatal_error.is_some() {
-            return Ok(());
-        }
-        self.client
-            .save_engine_checkpoint(&state, &usage)
-            .await
-            .map_err(|error| {
-                EngineError::Storage(format!("control-plane checkpoint save failed: {error}"))
-            })
-    }
-
-    async fn load_checkpoint(
-        &self,
-        session_id: &SessionId,
-        loop_id: &LoopId,
-    ) -> EngineResult<Option<LoopState>> {
-        let checkpoint = self.load_current().await.map_err(|error| {
-            EngineError::Storage(format!("control-plane checkpoint load failed: {error}"))
-        })?;
-        match checkpoint {
-            Some(checkpoint)
-                if checkpoint.session_id != *session_id || checkpoint.loop_id != *loop_id =>
-            {
-                Err(EngineError::Storage(
-                    "control-plane checkpoint identity does not match the requested loop"
-                        .to_string(),
-                ))
-            }
-            value => Ok(value),
-        }
-    }
-
-    async fn clear_checkpoint(
-        &self,
-        _session_id: &SessionId,
-        _loop_id: &LoopId,
-    ) -> EngineResult<()> {
-        // Keep the final pre-node checkpoint until complete-run atomically
-        // commits the transcript and terminal Run ledger. Clearing here would
-        // reopen a crash window between engine completion and that commit.
-        Ok(())
     }
 }
 
@@ -1688,7 +1597,7 @@ mod tests {
         let fatal_error = Arc::new(Mutex::new(None));
         let repository = super::ControlRpcLoopStateRepository::new(
             client.clone(),
-            usage_tracker,
+            usage_tracker.clone(),
             fatal_error.clone(),
         );
         repository
@@ -1711,6 +1620,43 @@ mod tests {
             .expect("checkpoint load");
         let loaded = loaded.expect("stored checkpoint");
 
+        usage_tracker.restore(crate::engine_support::UsageSnapshot::default());
+        *fatal_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        let matching = repository
+            .load_checkpoint(&session_id, &loop_id)
+            .await
+            .expect("matching checkpoint load")
+            .expect("checkpoint remains stored");
+        assert_eq!(matching, checkpoint);
+        assert_eq!(usage_tracker.snapshot(), usage);
+        assert_eq!(
+            fatal_error
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .as_deref(),
+            Some(crate::tool_bridge::UNCERTAIN_SIDE_EFFECT_FATAL_ERROR)
+        );
+
+        for (requested_session, requested_loop) in
+            [(SessionId::new(), loop_id), (session_id, LoopId::new())]
+        {
+            let error = repository
+                .load_checkpoint(&requested_session, &requested_loop)
+                .await
+                .expect_err("checkpoint identity mismatch must fail");
+            assert!(matches!(
+                error,
+                takos_agent_engine::EngineError::Storage(message)
+                    if message == "control-plane checkpoint identity does not match the requested loop"
+            ));
+        }
+        repository
+            .clear_checkpoint(&session_id, &loop_id)
+            .await
+            .expect("engine clear intentionally leaves the checkpoint stored");
+
         server.abort();
         assert_eq!(loaded, checkpoint);
         assert_eq!(loaded_usage, usage);
@@ -1720,8 +1666,12 @@ mod tests {
         );
         let stored = stored.lock().await;
         assert_eq!(stored.save_attempts, 2);
-        assert_eq!(stored.load_attempts, 2);
+        assert_eq!(stored.load_attempts, 5);
         assert_eq!(stored.save_payloads[0], stored.save_payloads[1]);
+        assert_eq!(
+            stored.stored.as_ref().map(|body| &body["checkpoint"]),
+            Some(&json!(checkpoint))
+        );
     }
 
     #[tokio::test]
