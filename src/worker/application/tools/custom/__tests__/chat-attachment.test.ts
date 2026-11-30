@@ -166,8 +166,13 @@ test("chat attachment upload is rendered in history and readable only through it
       spaceId,
       aiModel: "gpt-5.5",
     });
-    expect(history.at(-1)?.content).toContain("chat_attachment_read");
-    expect(history.at(-1)?.content).toContain(`file_id: ${file.id}`);
+    expect(history.at(-1)?.content).toBe([
+      "Read the attachment",
+      "",
+      "Takos chat attachment metadata is available for this message.",
+      "Use toolbox action=call with tool_name=chat_attachment_read and arguments containing the file_id below. Do not use an installed storage MCP for this Takos-owned attachment.",
+      `- ${confirmed?.path}, file_id: ${file.id}, mime_type: text/plain, size: ${bytes.byteLength}`,
+    ].join("\n"));
 
     const output = JSON.parse(
       await chatAttachmentReadHandler(

@@ -450,23 +450,26 @@ export async function buildConversationHistory(
 
   for (const msg of rows) {
     excludeSequences.add(msg.sequence);
-    if (msg.role === "user") {
-      lastUserQuery = appendAttachmentContext(
+    const userContent = msg.role === "user"
+      ? appendAttachmentContext(
         msg.content,
         parseMessageAttachmentRefs(msg.metadata),
-      );
+      )
+      : "";
+    if (msg.role === "user") {
+      lastUserQuery = userContent;
     }
 
     const trustedRole = msg.role !== "user" &&
       (msg.role === "system" || msg.role === "assistant" || msg.role === "tool") &&
       hasInternalMessageIdentity(msg.id, msg.terminalWitness);
-    const attachments =
-      msg.role === "user" ? parseMessageAttachmentRefs(msg.metadata) : [];
     const agentMsg: AgentMessage = {
       role: trustedRole ? msg.role as AgentMessage["role"] : "user",
-      content: msg.role === "user" || trustedRole
-        ? appendAttachmentContext(msg.content, attachments)
-        : unverifiedHistoricalText(msg),
+      content: msg.role === "user"
+        ? userContent
+        : trustedRole
+          ? appendAttachmentContext(msg.content, [])
+          : unverifiedHistoricalText(msg),
     };
 
     if (trustedRole && msg.role === "assistant" && msg.toolCalls) {
