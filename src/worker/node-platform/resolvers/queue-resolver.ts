@@ -4,10 +4,6 @@
 import path from "node:path";
 import type { MessageQueueBinding } from "../../shared/types/bindings.ts";
 import { optionalEnv } from "./env-utils.ts";
-import {
-  createResolverWithRedis,
-  type ResolverWithRedisConfig,
-} from "./resolver-factory.ts";
 import { createInMemoryQueue } from "../bindings/queue/in-memory.ts";
 import { createPersistentQueue } from "../bindings/queue/persistent.ts";
 import { createRedisQueue } from "../bindings/queue/redis.ts";
@@ -48,72 +44,65 @@ const PERSISTENT_QUEUE_MAP: Record<QueueName, string> = {
   INDEX: "index-queue.json",
 };
 
-// ---------------------------------------------------------------------------
-// Per-message-queue resolver builder
-// ---------------------------------------------------------------------------
-
-function queueResolverConfig<T>(
+async function tryCreateSqsQueue<T>(
   name: QueueName,
-): ResolverWithRedisConfig<MessageQueueBinding<T>> {
-  const logicalName = LOGICAL_QUEUE_NAME_MAP[name];
-  return {
-    cloudAdapters: [
-      // SQS
-      {
-        async tryCreate() {
-          const sqsUrl = optionalEnv(SQS_ENV_MAP[name]);
-          if (!sqsUrl) return null;
-          const { createSqsQueue } = await import(
-            "../../adapters/sqs-queue.ts"
-          );
-          return createSqsQueue<T>({
-            region: optionalEnv("AWS_REGION") ?? "us-east-1",
-            queueUrl: sqsUrl,
-            accessKeyId: optionalEnv("AWS_ACCESS_KEY_ID"),
-            secretAccessKey: optionalEnv("AWS_SECRET_ACCESS_KEY"),
-            queueName: logicalName,
-          });
-        },
-      },
-      // Pub/Sub
-      {
-        async tryCreate() {
-          const pubsubTopic = optionalEnv(PUBSUB_ENV_MAP[name]);
-          if (!pubsubTopic) return null;
-          const { createPubSubQueue } = await import(
-            "../../adapters/pubsub-queue.ts"
-          );
-          return createPubSubQueue<T>({
-            projectId: resolveGoogleCloudProjectFromProcess(),
-            topicName: pubsubTopic,
-            keyFilePath: optionalEnv("GOOGLE_APPLICATION_CREDENTIALS"),
-            subscriptionName: optionalEnv(PUBSUB_SUBSCRIPTION_ENV_MAP[name]),
-            queueName: logicalName,
-          });
-        },
-      },
-    ],
-    createRedis: (redisUrl) => createRedisQueue<T>(redisUrl, logicalName),
-    createPersistent: (dataDir) =>
-      createPersistentQueue<T>(
-        path.join(dataDir, "queues", PERSISTENT_QUEUE_MAP[name]),
-        logicalName,
-      ),
-    createInMemory: () => createInMemoryQueue<T>(logicalName),
-  };
+  logicalName: LocalQueueName,
+): Promise<MessageQueueBinding<T> | null> {
+  const sqsUrl = optionalEnv(SQS_ENV_MAP[name]);
+  if (!sqsUrl) return null;
+  const { createSqsQueue } = await import("../../adapters/sqs-queue.ts");
+  return createSqsQueue<T>({
+    region: optionalEnv("AWS_REGION") ?? "us-east-1",
+    queueUrl: sqsUrl,
+    accessKeyId: optionalEnv("AWS_ACCESS_KEY_ID"),
+    secretAccessKey: optionalEnv("AWS_SECRET_ACCESS_KEY"),
+    queueName: logicalName,
+  });
 }
 
-// ---------------------------------------------------------------------------
-// Resolver
-// ---------------------------------------------------------------------------
+async function tryCreatePubSubQueue<T>(
+  name: QueueName,
+  logicalName: LocalQueueName,
+): Promise<MessageQueueBinding<T> | null> {
+  const pubsubTopic = optionalEnv(PUBSUB_ENV_MAP[name]);
+  if (!pubsubTopic) return null;
+  const { createPubSubQueue } = await import("../../adapters/pubsub-queue.ts");
+  return createPubSubQueue<T>({
+    projectId: resolveGoogleCloudProjectFromProcess(),
+    topicName: pubsubTopic,
+    keyFilePath: optionalEnv("GOOGLE_APPLICATION_CREDENTIALS"),
+    subscriptionName: optionalEnv(PUBSUB_SUBSCRIPTION_ENV_MAP[name]),
+    queueName: logicalName,
+  });
+}
+
+async function resolveQueueBackend<T>(
+  name: QueueName,
+  redisUrl: string | null,
+  dataDir: string | null,
+): Promise<MessageQueueBinding<T>> {
+  const logicalName = LOGICAL_QUEUE_NAME_MAP[name];
+  const sqs = await tryCreateSqsQueue<T>(name, logicalName);
+  if (sqs != null) return sqs;
+
+  const pubsub = await tryCreatePubSubQueue<T>(name, logicalName);
+  if (pubsub != null) return pubsub;
+
+  if (redisUrl != null) return createRedisQueue<T>(redisUrl, logicalName);
+  if (dataDir != null) {
+    return createPersistentQueue<T>(
+      path.join(dataDir, "queues", PERSISTENT_QUEUE_MAP[name]),
+      logicalName,
+    );
+  }
+  return createInMemoryQueue<T>(logicalName);
+}
 
 export async function resolveQueue<T = unknown>(
   name: QueueName,
   redisUrl: string | null,
   dataDir: string | null,
 ) {
-  return createResolverWithRedis(queueResolverConfig<T>(name))(
-    redisUrl,
-    dataDir,
-  );
+  // Preserve the queue resolver's promise settlement timing.
+  return resolveQueueBackend<T>(name, redisUrl, dataDir);
 }

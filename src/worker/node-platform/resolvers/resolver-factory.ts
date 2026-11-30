@@ -65,36 +65,6 @@ export function createResolver<T>(
 }
 
 /**
- * Variant that also accepts a `redisUrl` parameter in the fallback chain:
- *   cloud adapters -> Redis -> persistent-local -> in-memory
- */
-export interface ResolverWithRedisConfig<T> {
-  cloudAdapters: CloudAdapterProbe<T>[];
-  /** Create a Redis-backed implementation. Called only when `redisUrl` is non-null. */
-  createRedis: (redisUrl: string) => T | Promise<T>;
-  createPersistent: (dataDir: string) => T | Promise<T>;
-  createInMemory: () => T | Promise<T>;
-}
-
-export function createResolverWithRedis<T>(
-  config: ResolverWithRedisConfig<T>,
-): (redisUrl: string | null, dataDir: string | null) => Promise<T> {
-  return async (
-    redisUrl: string | null,
-    dataDir: string | null,
-  ): Promise<T> => {
-    for (const probe of config.cloudAdapters) {
-      const result = await probe.tryCreate();
-      if (result != null) return result;
-    }
-
-    if (redisUrl != null) return config.createRedis(redisUrl);
-    if (dataDir != null) return config.createPersistent(dataDir);
-    return config.createInMemory();
-  };
-}
-
-/**
  * Synchronous variant for resolvers that have no async cloud adapter probes.
  * Follows the same cascade: Redis -> persistent-local -> in-memory, but all
  * factory functions must be synchronous.
