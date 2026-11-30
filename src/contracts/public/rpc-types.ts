@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import type { Space } from "../../worker/shared/types/spaces.ts";
+import type { Space } from "./shared/workspace-types.ts";
 import type { SpaceStorageFile } from "../../worker/shared/types/storage.ts";
 import type {
   AgentTask,
