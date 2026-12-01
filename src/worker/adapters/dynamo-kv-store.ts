@@ -7,7 +7,7 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import type { KvStoreBinding } from "../shared/types/bindings.ts";
 import { Buffer } from "node:buffer";
-import { coerceValue, serializeValue } from "./kv-store-shared.ts";
+import { coerceValue, isExpired, nowEpoch, serializeValue } from "./kv-store-shared.ts";
 
 export type DynamoKvStoreConfig = {
   region: string;
@@ -36,16 +36,6 @@ export function createDynamoKvStore(
       });
     }
     return client;
-  }
-
-  function nowEpoch(): number {
-    return Math.floor(Date.now() / 1000);
-  }
-
-  function isExpired(expirationValue: string | undefined): boolean {
-    if (expirationValue === undefined) return false;
-    const exp = Number(expirationValue);
-    return exp > 0 && exp <= nowEpoch();
   }
 
   const kv = {

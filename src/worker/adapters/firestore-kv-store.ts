@@ -10,7 +10,7 @@
 
 import type { KvStoreBinding } from "../shared/types/bindings.ts";
 import { Buffer } from "node:buffer";
-import { coerceValue, serializeValue } from "./kv-store-shared.ts";
+import { coerceValue, nowEpoch, serializeValue } from "./kv-store-shared.ts";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -26,10 +26,6 @@ export type FirestoreKvStoreConfig = {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function nowEpoch(): number {
-  return Math.floor(Date.now() / 1000);
-}
 
 function isExpired(expiration: number | null | undefined): boolean {
   if (!expiration || expiration <= 0) return false;
