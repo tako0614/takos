@@ -105,16 +105,67 @@ function rewriteCreateIndexForPostgres(statement: string): string {
     );
 }
 
-export function normalizePostgresMigrationSql(
-  fileName: string,
-  sql: string,
+function resourceCapabilityConfigSql(
+  capability: string,
+  implementation: string,
 ): string {
-  if (fileName === "0015_deployments_service_id.sql") {
-    return `ALTER TABLE "deployments" RENAME COLUMN "worker_id" TO "service_id";`;
-  }
+  const jsonConfig = `CASE WHEN config IS JSON THEN config::jsonb ELSE '{}'::jsonb END`;
+  return `jsonb_set(jsonb_set(${jsonConfig}, '{resourceCapability}', to_jsonb('${capability}'::text), true), '{implementation}', to_jsonb('${implementation}'::text), true)::text`;
+}
 
-  if (fileName === "0022_apps_service_id.sql") {
-    return `
+const SERVICE_ADJACENT_SERVICE_ID_SQL = `
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'common_env_audit_logs' AND column_name = 'worker_id'
+  ) THEN
+    ALTER TABLE "common_env_audit_logs" RENAME COLUMN "worker_id" TO "service_id";
+  END IF;
+END $$;
+DROP INDEX IF EXISTS "idx_common_env_audit_logs_worker_created_at";
+CREATE INDEX IF NOT EXISTS "idx_common_env_audit_logs_service_created_at"
+  ON "common_env_audit_logs" ("service_id", "created_at");
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'common_env_reconcile_jobs' AND column_name = 'worker_id'
+  ) THEN
+    ALTER TABLE "common_env_reconcile_jobs" RENAME COLUMN "worker_id" TO "service_id";
+  END IF;
+END $$;
+DROP INDEX IF EXISTS "idx_common_env_reconcile_jobs_account_worker_status";
+CREATE INDEX IF NOT EXISTS "idx_common_env_reconcile_jobs_account_service_status"
+  ON "common_env_reconcile_jobs" ("account_id", "service_id", "status");
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'custom_domains' AND column_name = 'worker_id'
+  ) THEN
+    ALTER TABLE "custom_domains" RENAME COLUMN "worker_id" TO "service_id";
+  END IF;
+END $$;
+DROP INDEX IF EXISTS "idx_custom_domains_worker_id";
+CREATE INDEX IF NOT EXISTS "idx_custom_domains_service_id"
+  ON "custom_domains" ("service_id");
+`;
+
+// Exact filenames for historical migrations that need PostgreSQL-specific SQL.
+const POSTGRES_MIGRATION_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
+  [
+    "0015_deployments_service_id.sql",
+    `ALTER TABLE "deployments" RENAME COLUMN "worker_id" TO "service_id";`,
+  ],
+  ["0016_workers_deployments_fk_repair.sql", ""],
+  ["0017_deployment_events_deployments_fk_repair.sql", ""],
+  ["0018_drop_worker_binding_mirrors.sql", ""],
+  ["0019_service_side_columns.sql", SERVICE_ADJACENT_SERVICE_ID_SQL],
+  ["0020_service_adjacent_service_id_columns.sql", SERVICE_ADJACENT_SERVICE_ID_SQL],
+  ["0022_apps_service_id.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -126,11 +177,8 @@ BEGIN
 END $$;
 DROP INDEX IF EXISTS "idx_apps_worker_id";
 CREATE INDEX IF NOT EXISTS "idx_apps_service_id" ON "apps" ("service_id");
-`;
-  }
-
-  if (fileName === "0023_shortcut_group_items_service_id.sql") {
-    return `
+`],
+  ["0023_shortcut_group_items_service_id.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -140,11 +188,8 @@ BEGIN
     ALTER TABLE "shortcut_group_items" RENAME COLUMN "worker_id" TO "service_id";
   END IF;
 END $$;
-`;
-  }
-
-  if (fileName === "0024_mcp_servers_service_id.sql") {
-    return `
+`],
+  ["0024_mcp_servers_service_id.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -156,11 +201,8 @@ BEGIN
 END $$;
 DROP INDEX IF EXISTS "idx_mcp_servers_worker_id";
 CREATE INDEX IF NOT EXISTS "idx_mcp_servers_service_id" ON "mcp_servers" ("service_id");
-`;
-  }
-
-  if (fileName === "0025_file_handlers_service_hostname.sql") {
-    return `
+`],
+  ["0025_file_handlers_service_hostname.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -170,11 +212,8 @@ BEGIN
     ALTER TABLE "file_handlers" RENAME COLUMN "worker_hostname" TO "service_hostname";
   END IF;
 END $$;
-`;
-  }
-
-  if (fileName === "0026_runs_service_id.sql") {
-    return `
+`],
+  ["0026_runs_service_id.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -186,11 +225,8 @@ BEGIN
 END $$;
 DROP INDEX IF EXISTS "idx_runs_worker_id";
 CREATE INDEX IF NOT EXISTS "idx_runs_service_id" ON "runs" ("service_id");
-`;
-  }
-
-  if (fileName === "0031_runs_service_heartbeat.sql") {
-    return `
+`],
+  ["0031_runs_service_heartbeat.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -202,11 +238,8 @@ BEGIN
 END $$;
 DROP INDEX IF EXISTS "idx_runs_worker_heartbeat";
 CREATE INDEX IF NOT EXISTS "idx_runs_service_heartbeat" ON "runs" ("service_heartbeat");
-`;
-  }
-
-  if (fileName === "0033_drop_legacy_worker_mirrors.sql") {
-    return `
+`],
+  ["0033_drop_legacy_worker_mirrors.sql", `
 DO $$
 BEGIN
   IF EXISTS (
@@ -224,11 +257,8 @@ END $$;
 DROP TABLE IF EXISTS "worker_bindings" CASCADE;
 DROP TABLE IF EXISTS "worker_common_env_links" CASCADE;
 DROP TABLE IF EXISTS "workers" CASCADE;
-`;
-  }
-
-  if (fileName === "0036_group_inventory_unification.sql") {
-    return `
+`],
+  ["0036_group_inventory_unification.sql", `
 ALTER TABLE groups ADD COLUMN desired_spec_json TEXT;
 ALTER TABLE groups ADD COLUMN observed_state_json TEXT;
 ALTER TABLE groups ADD COLUMN backend_state_json TEXT;
@@ -334,65 +364,58 @@ WHERE ge.category IN ('worker', 'container', 'service')
 ON CONFLICT DO NOTHING;
 
 DROP TABLE IF EXISTS group_entities;
-`;
-  }
-
-  if (fileName === "0037_resource_capability_cleanup.sql") {
-    const jsonConfig =
-      `CASE WHEN config IS JSON THEN config::jsonb ELSE '{}'::jsonb END`;
-    const setCapability = (capability: string, implementation: string) =>
-      `jsonb_set(jsonb_set(${jsonConfig}, '{resourceCapability}', to_jsonb('${capability}'::text), true), '{implementation}', to_jsonb('${implementation}'::text), true)::text`;
-    return `
+`],
+  ["0037_resource_capability_cleanup.sql", `
 UPDATE resources
 SET
   type = 'sql',
-  config = ${setCapability("sql", "d1")}
+  config = ${resourceCapabilityConfigSql("sql", "d1")}
 WHERE type = 'd1';
 
 UPDATE resources
 SET
   type = 'object_store',
-  config = ${setCapability("object_store", "r2")}
+  config = ${resourceCapabilityConfigSql("object_store", "r2")}
 WHERE type = 'r2';
 
 UPDATE resources
 SET
-  config = ${setCapability("kv", "kv")}
+  config = ${resourceCapabilityConfigSql("kv", "kv")}
 WHERE type = 'kv';
 
 UPDATE resources
 SET
-  config = ${setCapability("queue", "queue")}
+  config = ${resourceCapabilityConfigSql("queue", "queue")}
 WHERE type = 'queue';
 
 UPDATE resources
 SET
   type = 'vector_index',
-  config = ${setCapability("vector_index", "vectorize")}
+  config = ${resourceCapabilityConfigSql("vector_index", "vectorize")}
 WHERE type = 'vectorize';
 
 UPDATE resources
 SET
   type = 'analytics_store',
-  config = ${setCapability("analytics_store", "analytics_engine")}
+  config = ${resourceCapabilityConfigSql("analytics_store", "analytics_engine")}
 WHERE type IN ('analyticsEngine', 'analytics_engine');
 
 UPDATE resources
 SET
   type = 'secret',
-  config = ${setCapability("secret", "secret_ref")}
+  config = ${resourceCapabilityConfigSql("secret", "secret_ref")}
 WHERE type IN ('secretRef', 'secret_ref');
 
 UPDATE resources
 SET
   type = 'workflow_runtime',
-  config = ${setCapability("workflow_runtime", "workflow_binding")}
+  config = ${resourceCapabilityConfigSql("workflow_runtime", "workflow_binding")}
 WHERE type IN ('workflow', 'workflow_binding');
 
 UPDATE resources
 SET
   type = 'durable_namespace',
-  config = ${setCapability("durable_namespace", "durable_object_namespace")}
+  config = ${resourceCapabilityConfigSql("durable_namespace", "durable_object_namespace")}
 WHERE type IN ('durableObject', 'durable_object', 'durable_object_namespace');
 
 UPDATE service_bindings SET binding_type = 'sql' WHERE binding_type = 'd1';
@@ -401,11 +424,8 @@ UPDATE service_bindings SET binding_type = 'vector_index' WHERE binding_type = '
 UPDATE service_bindings SET binding_type = 'analytics_store' WHERE binding_type IN ('analyticsEngine', 'analytics_engine');
 UPDATE service_bindings SET binding_type = 'workflow_runtime' WHERE binding_type = 'workflow';
 UPDATE service_bindings SET binding_type = 'durable_namespace' WHERE binding_type = 'durable_object_namespace';
-`;
-  }
-
-  if (fileName === "0038_group_provider_cleanup.sql") {
-    return `
+`],
+  ["0038_group_provider_cleanup.sql", `
 UPDATE groups
 SET desired_spec_json = CASE
   WHEN desired_spec_json IS NOT NULL
@@ -419,11 +439,9 @@ END;
 
 ALTER TABLE groups DROP COLUMN manifest_json;
 ALTER TABLE groups DROP COLUMN observed_state_json;
-`;
-  }
-
-  if (fileName === "0062_group_deployment_snapshot_build_sources_v2.sql") {
-    return `
+`],
+  ["0055_repair_service_fk_rename_artifacts.sql", ""],
+  ["0062_group_deployment_snapshot_build_sources_v2.sql", `
 UPDATE group_deployment_snapshots
 SET build_sources_json = (
   SELECT COALESCE(
@@ -442,67 +460,15 @@ SET build_sources_json = (
 WHERE build_sources_json IS NOT NULL
   AND build_sources_json IS JSON
   AND jsonb_typeof(build_sources_json::jsonb) = 'array';
-`;
-  }
+`],
+]);
 
-  if (fileName === "0055_repair_service_fk_rename_artifacts.sql") {
-    return "";
-  }
-
-  if (
-    fileName === "0020_service_adjacent_service_id_columns.sql" ||
-    fileName === "0019_service_side_columns.sql"
-  ) {
-    return `
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'common_env_audit_logs' AND column_name = 'worker_id'
-  ) THEN
-    ALTER TABLE "common_env_audit_logs" RENAME COLUMN "worker_id" TO "service_id";
-  END IF;
-END $$;
-DROP INDEX IF EXISTS "idx_common_env_audit_logs_worker_created_at";
-CREATE INDEX IF NOT EXISTS "idx_common_env_audit_logs_service_created_at"
-  ON "common_env_audit_logs" ("service_id", "created_at");
-
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'common_env_reconcile_jobs' AND column_name = 'worker_id'
-  ) THEN
-    ALTER TABLE "common_env_reconcile_jobs" RENAME COLUMN "worker_id" TO "service_id";
-  END IF;
-END $$;
-DROP INDEX IF EXISTS "idx_common_env_reconcile_jobs_account_worker_status";
-CREATE INDEX IF NOT EXISTS "idx_common_env_reconcile_jobs_account_service_status"
-  ON "common_env_reconcile_jobs" ("account_id", "service_id", "status");
-
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'custom_domains' AND column_name = 'worker_id'
-  ) THEN
-    ALTER TABLE "custom_domains" RENAME COLUMN "worker_id" TO "service_id";
-  END IF;
-END $$;
-DROP INDEX IF EXISTS "idx_custom_domains_worker_id";
-CREATE INDEX IF NOT EXISTS "idx_custom_domains_service_id"
-  ON "custom_domains" ("service_id");
-`;
-  }
-
-  if (
-    fileName === "0016_workers_deployments_fk_repair.sql" ||
-    fileName === "0017_deployment_events_deployments_fk_repair.sql" ||
-    fileName === "0018_drop_worker_binding_mirrors.sql" ||
-    fileName === "0019_service_side_columns.sql"
-  ) {
-    return "";
-  }
+export function normalizePostgresMigrationSql(
+  fileName: string,
+  sql: string,
+): string {
+  const replacement = POSTGRES_MIGRATION_REPLACEMENTS.get(fileName);
+  if (replacement !== undefined) return replacement;
 
   const transformed = normalizeMigrationSql(fileName, sql)
     .replace(/^\s*PRAGMA\s+[^;]+;?\s*$/gim, "")
