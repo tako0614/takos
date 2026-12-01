@@ -16,6 +16,7 @@ import {
   LLMClient,
   normalizeModelId,
 } from "../agent/index.ts";
+import { readLlmApiKey } from "../agent/llm.ts";
 import { getDb, prComments, prReviews } from "../../../infra/db/index.ts";
 import { and, eq } from "drizzle-orm";
 import * as takosGit from "../takos-git/index.ts";
@@ -184,14 +185,7 @@ export async function runAiReview(options: {
   const model = normalizeModelId(workspaceModel?.ai_model) || DEFAULT_MODEL_ID;
   const backend = getBackendFromModel(model);
 
-  let apiKey: string | undefined;
-  if (backend === "openai") {
-    apiKey = env.OPENAI_API_KEY;
-  } else if (backend === "anthropic") {
-    apiKey = env.ANTHROPIC_API_KEY;
-  } else {
-    apiKey = env.GOOGLE_API_KEY;
-  }
+  const apiKey = readLlmApiKey(env, backend);
 
   if (!apiKey) {
     throw new AiReviewError(`AI backend not configured for ${backend}`, 500);

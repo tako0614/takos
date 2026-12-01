@@ -1,3 +1,4 @@
+import type { AiEnv } from "../../../shared/types/env.ts";
 import type { AgentMessage, AgentTool } from "./agent-models.ts";
 import {
   createBackend,
@@ -11,6 +12,20 @@ import {
 
 export type { LLMBackend, LLMResponse, ModelBackend, ModelConfig };
 export { getBackendFromModel };
+
+export function readLlmApiKey(
+  env: Pick<AiEnv, "OPENAI_API_KEY" | "ANTHROPIC_API_KEY" | "GOOGLE_API_KEY">,
+  backend: ModelBackend,
+): string | undefined {
+  switch (backend) {
+    case "openai":
+      return env.OPENAI_API_KEY;
+    case "anthropic":
+      return env.ANTHROPIC_API_KEY;
+    case "google":
+      return env.GOOGLE_API_KEY;
+  }
+}
 
 export interface LLMConfig {
   apiKey: string;

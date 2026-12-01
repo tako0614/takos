@@ -18,6 +18,7 @@ import { checkSpaceAccess } from "../../../application/services/identity/space-a
 import { getWorkspaceModelSettings } from "../../../application/services/identity/spaces.ts";
 import { createThread } from "../../../application/services/threads/thread-service.ts";
 import { analyzeTask } from "../../../application/services/agent/task-analysis.ts";
+import { readLlmApiKey } from "../../../application/services/agent/llm.ts";
 import { requireOperatorAiMembership } from "../../../application/services/platform/operator-ai-authorization.ts";
 import {
   DEFAULT_MODEL_ID,
@@ -420,14 +421,7 @@ export default new Hono<{ Bindings: Env; Variables: BaseVariables }>()
       DEFAULT_MODEL_ID;
     const backend = getBackendFromModel(model);
 
-    let apiKey: string | undefined;
-    if (backend === "anthropic") {
-      apiKey = c.env.ANTHROPIC_API_KEY;
-    } else if (backend === "google") {
-      apiKey = c.env.GOOGLE_API_KEY;
-    } else {
-      apiKey = c.env.OPENAI_API_KEY;
-    }
+    const apiKey = readLlmApiKey(c.env, backend);
 
     if (!apiKey) {
       throw new BadRequestError(
