@@ -142,6 +142,24 @@ export function resolveContainerNamespace(
   return env.EXECUTOR_CONTAINER;
 }
 
+export function poolSlotId(env: Env, tier: ExecutorTier, index: number): string {
+  const suffix = normalizePoolRevision(env.EXECUTOR_POOL_REVISION);
+  const base =
+    tier === 1 ? `tier1-warm-${index}` : `tier${tier}-scale-${index}`;
+  return suffix ? `${base}-${suffix}` : base;
+}
+
+function normalizePoolRevision(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const revision = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return revision || null;
+}
+
 /**
  * Parse executor tier from dispatch payload or proxy header.
  * Defaults to tier 1 if not specified.
