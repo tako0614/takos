@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const workerRoot = path.resolve(import.meta.dir, "../..");
-const entrypoint = path.join(workerRoot, "index.ts");
+const entrypoints = ["index.ts", "cloudflare-entrypoint.ts"];
 
 const forbiddenRuntimeModules = [
   "/actions-engine/",
@@ -58,8 +58,8 @@ async function collectReachableModules(root: string): Promise<Set<string>> {
   return reachable;
 }
 
-test("Takos Worker entrypoint cannot reach retired Actions or workflow queue code", async () => {
-  const reachable = await collectReachableModules(entrypoint);
+test.each(entrypoints)("%s cannot reach retired Actions or workflow queue code", async (entrypoint) => {
+  const reachable = await collectReachableModules(path.join(workerRoot, entrypoint));
   const relativeModules = [...reachable].map(
     (file) => `/${path.relative(workerRoot, file).replaceAll(path.sep, "/")}`,
   );
@@ -67,7 +67,7 @@ test("Takos Worker entrypoint cannot reach retired Actions or workflow queue cod
   for (const forbidden of forbiddenRuntimeModules) {
     expect(
       relativeModules,
-      `${forbidden} is reachable from src/worker/index.ts`,
+      `${forbidden} is reachable from src/worker/${entrypoint}`,
     ).not.toContain(forbidden);
   }
 
@@ -76,7 +76,7 @@ test("Takos Worker entrypoint cannot reach retired Actions or workflow queue cod
   );
   expect(
     reachableSources.some((source) => /\bWORKFLOW_QUEUE\b/.test(source)),
-    "WORKFLOW_QUEUE is reachable from src/worker/index.ts",
+    `WORKFLOW_QUEUE is reachable from src/worker/${entrypoint}`,
   ).toBeFalse();
 
   for (const source of reachableSources) {
@@ -86,7 +86,7 @@ test("Takos Worker entrypoint cannot reach retired Actions or workflow queue cod
     for (const forbidden of forbiddenRuntimeSpecifiers) {
       expect(
         imports.some((specifier) => specifier.includes(forbidden)),
-        `retired runtime specifier '${forbidden}' is reachable from src/worker/index.ts`,
+        `retired runtime specifier '${forbidden}' is reachable from src/worker/${entrypoint}`,
       ).toBeFalse();
     }
   }

@@ -15,8 +15,8 @@ adapter の provider-gap bridge は既定で無効なので、通常の producti
 operator-local secret が、同じ topology の暫定的な参照実体化です。
 
 runtime では Takos は **Worker 1 つ** としてデプロイされます
-(`src/worker/cloudflare-entrypoint.ts` が既定の面を `src/worker/index.ts` へ
-委譲)。1 つの worker が公開インターネットの edge (admin ドメインへの
+(`src/worker/cloudflare-entrypoint.ts` が `src/worker/worker-composition.ts` で
+公開・バックグラウンド処理を組み立てます)。1 つの worker が公開インターネットの edge (admin ドメインへの
 `web.fetch`) と自分自身 / binding の通信の両方を受けるため、「このリクエストは
 内部か」をヘッダーで判定することは **できません**。外部クライアントはどんな
 ヘッダーでも偽造できます。このページは、isolate / プロセス境界を越えるすべての

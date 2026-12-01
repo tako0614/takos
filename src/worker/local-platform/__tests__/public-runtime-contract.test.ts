@@ -118,6 +118,7 @@ test("local background Worker uses the neutral factory while Workers keep the de
   const core = await read("runtime/worker/runtime-factory.ts", sourcePackageRoot);
   const facade = await read("runtime/worker/index.ts", sourcePackageRoot);
   const worker = await read("index.ts", sourcePackageRoot);
+  const composition = await read("worker-composition.ts", sourcePackageRoot);
   const cloudflare = await read("cloudflare-entrypoint.ts", sourcePackageRoot);
 
   assertStringIncludes(
@@ -130,7 +131,9 @@ test("local background Worker uses the neutral factory while Workers keep the de
     facade,
     'import { buildWorkersWorkerPlatform } from "../../platform/adapters/workers.ts"',
   );
-  assertStringIncludes(worker, 'from "./runtime/worker/index.ts"');
+  assertStringIncludes(worker, 'from "./worker-composition.ts"');
+  assertStringIncludes(composition, 'from "./runtime/worker/index.ts"');
+  assertStringIncludes(cloudflare, 'from "./worker-composition.ts"');
   assertStringIncludes(cloudflare, 'from "./runtime/worker/index.ts"');
 
   for (const handler of [workerDefault, createWorkersWorkerRuntime()]) {
@@ -138,6 +141,65 @@ test("local background Worker uses the neutral factory while Workers keep the de
     assertEquals(typeof handler.queue, "function");
     assertEquals(typeof handler.scheduled, "function");
   }
+});
+
+test("Cloudflare entrypoint preserves Worker exports without loading the compatibility entry", async () => {
+  const program = String.raw`
+    import { mock } from "bun:test";
+    class WorkerEntrypoint {}
+    mock.module("cloudflare:workers", () => ({ WorkerEntrypoint }));
+
+    let loadCompatibilityEntry = false;
+    Bun.plugin({
+      name: "Cloudflare Worker entrypoint fixture",
+      setup(build) {
+        build.onLoad({ filter: /\/src\/worker\/index\.ts$/ }, async ({ path }) => {
+          if (!loadCompatibilityEntry) {
+            throw new Error("Cloudflare entry loaded the compatibility entry");
+          }
+          return { contents: await Bun.file(path).text(), loader: "ts" };
+        });
+      },
+    });
+    const cloudflare = await import("./src/worker/cloudflare-entrypoint.ts");
+    loadCompatibilityEntry = true;
+    const compatibility = await import("./src/worker/index.ts");
+    const bindingClasses = [
+      "ExecutorContainerTier1", "ExecutorContainerTier2", "ExecutorContainerTier3",
+      "NotificationNotifierDO", "RateLimiterDO", "RoutingDO", "RunNotifierDO",
+      "SessionDO", "TakosAgentExecutorContainer",
+    ];
+    const expected = [
+      ...bindingClasses, "createTakosWorker", "default", "TakosEgressEntrypoint",
+    ].sort();
+    if (JSON.stringify(Object.keys(cloudflare).sort()) !== JSON.stringify(expected)) {
+      throw new Error("Unexpected Cloudflare entry exports");
+    }
+    for (const name of bindingClasses) {
+      if (typeof cloudflare[name] !== "function" || cloudflare[name] !== compatibility[name]) {
+        throw new Error("Changed binding class " + name);
+      }
+    }
+    if (cloudflare.TakosAgentExecutorContainer !== cloudflare.ExecutorContainerTier1 ||
+        cloudflare.createTakosWorker !== compatibility.createTakosWorker ||
+        cloudflare.default === compatibility.default) {
+      throw new Error("Changed Worker export identity");
+    }
+    if (!(cloudflare.TakosEgressEntrypoint.prototype instanceof WorkerEntrypoint)) {
+      throw new Error("Missing egress entrypoint base");
+    }
+  `;
+  const child = Bun.spawn([process.execPath, "-e", program], {
+    cwd: takosRoot,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const [exitCode, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+  ]);
+  assertEquals(exitCode, 0, stderr);
 });
 
 test("local public runtime contract - keeps bootstrap and local runtime exports free of loader registration and shim imports", async () => {
