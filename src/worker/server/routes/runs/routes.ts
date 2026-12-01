@@ -209,7 +209,7 @@ function registerRunDetailRoutes(app: RunRouteApp): void {
     if (c.env.EXECUTOR_CONTAINER) {
       try {
         const { revokeRunProxyTokens } =
-          await import("../../../runtime/container-hosts/executor-host-handler.ts");
+          await import("../../../runtime/container-hosts/executor-proxy-token-revocation.ts");
         await revokeRunProxyTokens(c.env as unknown as AgentExecutorEnv, runId);
       } catch (error) {
         logWarn("Cancelled run proxy-token revoke failed", {
