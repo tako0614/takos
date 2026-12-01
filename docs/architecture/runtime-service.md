@@ -45,9 +45,10 @@ Workflows を直接使う実装は Cloudflare adapter の選択肢であり、Ta
 Takos のコードは、Worker と container の間の通信形式を `src/contracts` 経由で呼び出します。service 間の型を
 generic な共通 package に複製しません。
 
-Cloudflare profile では `src/worker/cloudflare-entrypoint.ts` が deploy entrypoint となり、default export の
-`src/worker/index.ts` が Hono routes と agent Containers DO class (`ExecutorContainerTier*`) を同じ deploy
-unit として export します。agent-control callback は `/api/internal/v1/agent-control/*` を同一 Worker 内で受け、
+Cloudflare profile では `src/worker/cloudflare-entrypoint.ts` が deploy entrypoint となり、
+`src/worker/worker-composition.ts` で組み立てた Worker と agent Containers DO class
+(`ExecutorContainerTier*`) を同じ deploy unit として export します。agent-control callback は
+`/api/internal/v1/agent-control/*` を同一 Worker 内で受け、
 service binding が無い環境では Worker adapter が process 内の agent host binding を合成します。
 `RUNTIME_HOST` は互換用の外部接続であり、Takos の通常 install が汎用 runtime container を内蔵することは
 ありません。

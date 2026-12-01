@@ -33,7 +33,7 @@ Wrangler を使います。product contract 自体は変えません。
 ```mermaid
 flowchart TB
   Edge["Public edge<br/>web.fetch (admin domain)"]
-  W["Takos Worker<br/>cloudflare-entrypoint.ts → index.ts"]
+  W["Takos Worker<br/>cloudflare-entrypoint.ts → worker-composition.ts"]
   DO["Own Durable Objects<br/>(Session / RunNotifier / RateLimiter / Routing / container-host)"]
   Eg["Egress proxy<br/>TAKOS_EGRESS (binding-only)"]
   RH["container callback endpoints<br/>(URL-reachable, per-run token)"]

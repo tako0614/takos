@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const workerRoot = path.resolve(import.meta.dir, "../../..");
-const workerEntrypoint = path.join(workerRoot, "index.ts");
+const workerEntrypoints = ["index.ts", "cloudflare-entrypoint.ts"];
 
 const retiredHostingPrefixes = [
   "/actions-engine/",
@@ -41,9 +41,9 @@ async function resolveRelativeModule(
   return null;
 }
 
-async function collectReachableWorkerModules(): Promise<string[]> {
+async function collectReachableWorkerModules(entrypoint: string): Promise<string[]> {
   const reachable = new Set<string>();
-  const pending = [workerEntrypoint];
+  const pending = [path.join(workerRoot, entrypoint)];
 
   while (pending.length > 0) {
     const current = pending.pop();
@@ -62,20 +62,20 @@ async function collectReachableWorkerModules(): Promise<string[]> {
   );
 }
 
-test("Takos Worker cannot reach retired collaborative Git hosting modules", async () => {
-  const reachable = await collectReachableWorkerModules();
+test.each(workerEntrypoints)("%s cannot reach retired collaborative Git hosting modules", async (entrypoint) => {
+  const reachable = await collectReachableWorkerModules(entrypoint);
 
   for (const prefix of retiredHostingPrefixes) {
     expect(
       reachable.some((module) => module.startsWith(prefix)),
-      `${prefix} is reachable from src/worker/index.ts`,
+      `${prefix} is reachable from src/worker/${entrypoint}`,
     ).toBeFalse();
   }
 
   for (const module of retiredHostingModules) {
     expect(
       reachable,
-      `${module} is reachable from src/worker/index.ts`,
+      `${module} is reachable from src/worker/${entrypoint}`,
     ).not.toContain(module);
   }
 });

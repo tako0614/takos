@@ -1,10 +1,23 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-import { createTakosWorker } from "./index.ts";
+import { createTakosWorker } from "./worker-composition.ts";
 import { createWorkerRuntime } from "./runtime/worker/index.ts";
 import type { WorkerEnv } from "./runtime/worker/env.ts";
 
-export * from "./index.ts";
+export { createTakosWorker };
+export {
+  NotificationNotifierDO,
+  RateLimiterDO,
+  RoutingDO,
+  RunNotifierDO,
+  SessionDO,
+} from "./web.ts";
+export {
+  ExecutorContainerTier1,
+  ExecutorContainerTier2,
+  ExecutorContainerTier3,
+  TakosAgentExecutorContainer,
+} from "./runtime/container-hosts/executor-host.ts";
 
 /**
  * Binding-only HTTP entrypoint for outbound Web/MCP requests.
