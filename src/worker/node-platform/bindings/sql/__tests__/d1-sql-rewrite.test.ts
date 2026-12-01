@@ -97,6 +97,31 @@ test("normalizePostgresMigrationSql rewrites sqlite json helper migrations", () 
   }
 });
 
+test("normalizePostgresMigrationSql keeps the shared 0019 and 0020 service_id rewrite", () => {
+  const serviceSide = normalizePostgresMigrationSql(
+    "0019_service_side_columns.sql",
+    "SELECT 1;",
+  );
+  const adjacent = normalizePostgresMigrationSql(
+    "0020_service_adjacent_service_id_columns.sql",
+    "SELECT 2;",
+  );
+
+  assertEquals(serviceSide, adjacent);
+
+  const statements = splitSqlStatements(serviceSide);
+  assertEquals(statements.length, 9);
+  assertEquals(
+    statements[1],
+    'DROP INDEX IF EXISTS "idx_common_env_audit_logs_worker_created_at"',
+  );
+  assertEquals(
+    statements[8],
+    'CREATE INDEX IF NOT EXISTS "idx_custom_domains_service_id"\n' +
+      '  ON "custom_domains" ("service_id")',
+  );
+});
+
 test("normalizePostgresMigrationSql skips sqlite table-rebuild repair", () => {
   assertEquals(
     normalizePostgresMigrationSql(
