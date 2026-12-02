@@ -8,8 +8,10 @@ import { getDb, runs } from "../../infra/db/index.ts";
 import { eq } from "drizzle-orm";
 import { resolveWorkspaceAuthority } from "../../application/services/platform/capabilities.ts";
 import type { PersistedRunEvent } from "../../application/services/offload/run-events.ts";
-import { RUN_TERMINAL_EVENT_TYPES } from "../../application/services/run-notifier/index.ts";
-import type { RunTerminalEventType } from "../../application/services/run-notifier/run-events-contract.ts";
+import {
+  RUN_TERMINAL_EVENT_TYPES,
+  type RunTerminalEventType,
+} from "../../application/services/run-notifier/run-events-contract.ts";
 import {
   RUN_EVENT_SEGMENT_SIZE,
   segmentIndexForEventId,
