@@ -5,12 +5,14 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
   getStorageDb,
   MAX_LIST_ITEMS,
+  MAX_ZIP_ENTRIES,
   StorageError,
   type StorageFileResponse,
   type StorageFileRow,
   toApiResponse,
 } from "./space-storage-shared.ts";
 import {
+  escapeSqlLike,
   normalizePath,
   prepareStorageChildPath,
   validateFullPath,
@@ -216,6 +218,48 @@ export async function listStorageFiles(
     ),
     truncated,
   };
+}
+
+export async function getStorageDownloadMetadata(
+  d1: SqlDatabaseLike,
+  spaceId: string,
+  fileId: string,
+) {
+  return await getStorageDb(d1).select({
+    id: accountStorageFiles.id,
+    name: accountStorageFiles.name,
+    type: accountStorageFiles.type,
+    size: accountStorageFiles.size,
+    r2Key: accountStorageFiles.r2Key,
+    mimeType: accountStorageFiles.mimeType,
+  }).from(accountStorageFiles).where(
+    and(
+      eq(accountStorageFiles.id, fileId),
+      eq(accountStorageFiles.accountId, spaceId),
+    ),
+  ).get();
+}
+
+export async function listStorageFilesForArchive(
+  d1: SqlDatabaseLike,
+  spaceId: string,
+  prefix: string,
+) {
+  const escapedPrefix = escapeSqlLike(prefix);
+  const files = await getStorageDb(d1).select({
+    id: accountStorageFiles.id,
+    path: accountStorageFiles.path,
+    size: accountStorageFiles.size,
+    r2Key: accountStorageFiles.r2Key,
+    updatedAt: accountStorageFiles.updatedAt,
+  }).from(accountStorageFiles).where(
+    and(
+      eq(accountStorageFiles.accountId, spaceId),
+      eq(accountStorageFiles.type, "file"),
+      sql`${accountStorageFiles.path} LIKE ${escapedPrefix + "%"} ESCAPE '\\'`,
+    ),
+  ).orderBy(asc(accountStorageFiles.path)).limit(MAX_ZIP_ENTRIES).all();
+  return { files, truncated: files.length >= MAX_ZIP_ENTRIES };
 }
 
 export async function getStorageItem(
