@@ -8,15 +8,6 @@
 // - runScheduledFamilyMaintenance: the core fanout used by both the
 //   POST /internal/scheduled HTTP route and Workers cron triggers
 import type { Env } from "../../../shared/types/index.ts";
-import {
-  cleanupDeadSessions,
-  runSnapshotGcBatch,
-} from "./index.ts";
-import { runR2OrphanedObjectGcBatch } from "../r2/orphaned-object-gc.ts";
-import { runWorkflowArtifactGcBatch } from "../execution/workflow-storage.ts";
-import { processFeaturedAppPreinstallJobs } from "../source/featured-apps/featured-app-preinstall-jobs.ts";
-import { pruneStaleNotificationPushers } from "../notifications/mobile-push-delivery.ts";
-import { logInfo } from "../../../shared/utils/logger.ts";
 
 // Cron schedule classifiers.
 //
@@ -39,25 +30,8 @@ export function isHourlyCron(cron: string): boolean {
 
 export type ScheduledJobError = { job: string; error: string };
 
-export type ScheduledFamilyMaintenanceDeps = {
-  cleanupDeadSessions: typeof cleanupDeadSessions;
-  runR2OrphanedObjectGcBatch: typeof runR2OrphanedObjectGcBatch;
-  runSnapshotGcBatch: typeof runSnapshotGcBatch;
-  runWorkflowArtifactGcBatch: typeof runWorkflowArtifactGcBatch;
-  processFeaturedAppPreinstallJobs: typeof processFeaturedAppPreinstallJobs;
-  pruneStaleNotificationPushers: typeof pruneStaleNotificationPushers;
-  logInfo: typeof logInfo;
-};
-
-const defaultScheduledFamilyMaintenanceDeps: ScheduledFamilyMaintenanceDeps = {
-  cleanupDeadSessions,
-  runR2OrphanedObjectGcBatch,
-  runSnapshotGcBatch,
-  runWorkflowArtifactGcBatch,
-  processFeaturedAppPreinstallJobs,
-  pruneStaleNotificationPushers,
-  logInfo,
-};
+export type ScheduledFamilyMaintenanceDeps =
+  typeof import("./scheduled-maintenance-jobs.ts").scheduledMaintenanceJobs;
 
 function toScheduledError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -68,11 +42,19 @@ export async function runScheduledFamilyMaintenance(
   cron: string,
   errors: ScheduledJobError[],
   options: { logSuccesses?: boolean } = {},
-  deps: ScheduledFamilyMaintenanceDeps = defaultScheduledFamilyMaintenanceDeps,
+  deps?: ScheduledFamilyMaintenanceDeps,
 ): Promise<void> {
   const { logSuccesses = false } = options;
   const runQuarterHourJobs = isQuarterHourCron(cron) || cron === "* * * * *";
   const runHourlyJobs = isHourlyCron(cron) || cron === "* * * * *";
+  if (!runQuarterHourJobs && !runHourlyJobs) return;
+
+  if (deps === undefined) {
+    const { scheduledMaintenanceJobs } = await import(
+      "./scheduled-maintenance-jobs.ts"
+    );
+    deps = scheduledMaintenanceJobs;
+  }
 
   if (runQuarterHourJobs) {
     try {
