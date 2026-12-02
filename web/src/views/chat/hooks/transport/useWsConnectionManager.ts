@@ -7,8 +7,6 @@ import {
 
 type MutableRefObject<T> = { current: T };
 
-export type UseWsConnectionManagerOptions = ConnectionManagerOptions;
-
 /**
  * WS manager result plus explicit transport-failure subscription hooks.
  *
@@ -19,12 +17,13 @@ export type UseWsConnectionManagerOptions = ConnectionManagerOptions;
  * decoupled from the manager's handler-assignment timing.
  */
 export interface UseWsConnectionManagerResult extends ConnectionManagerResult {
+  wsRef: MutableRefObject<WebSocket | null>;
   onTransportOpenRef: MutableRefObject<(() => void) | null>;
   onTransportErrorRef: MutableRefObject<(() => void) | null>;
 }
 
 export function useWsConnectionManager(
-  options: UseWsConnectionManagerOptions,
+  options: ConnectionManagerOptions,
 ): UseWsConnectionManagerResult {
   const wsRef: MutableRefObject<WebSocket | null> = { current: null };
   const heartbeatRef: MutableRefObject<ReturnType<typeof setInterval> | null> =
@@ -73,8 +72,6 @@ export function useWsConnectionManager(
     try {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
-      // Also expose via the base hook's wsRef for interface compat
-      ctx.wsRef.current = ws;
 
       // Connection timeout -- if WebSocket doesn't open within 10s, force close.
       const connectTimeout = setTimeout(() => {
@@ -133,7 +130,6 @@ export function useWsConnectionManager(
 
       ws.onclose = (event) => {
         wsRef.current = null;
-        ctx.wsRef.current = null;
         if (heartbeatRef.current) {
           clearInterval(heartbeatRef.current);
           heartbeatRef.current = null;

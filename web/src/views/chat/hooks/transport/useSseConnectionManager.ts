@@ -66,9 +66,8 @@ export function wrapSseMessage(
 }
 
 /**
- * SSE-based connection manager that exposes the same interface as
- * useWsConnectionManager. Used as a fallback when WebSocket connections
- * are unavailable (e.g. Node.js/k8s environments behind HTTP-only proxies).
+ * SSE connection lifecycle used when WebSocket connections are unavailable
+ * (e.g. Node.js/k8s environments behind HTTP-only proxies).
  *
  * Key differences from the WS version:
  * - Uses browser-native EventSource API instead of WebSocket
