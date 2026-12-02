@@ -1,11 +1,12 @@
 import { logError } from "../../shared/utils/logger.ts";
 import {
-  type Env,
-  type ExecutorContainerStub,
-  type ExecutorTier,
-  getExecutorPoolConfig,
-  poolSlotId,
+  managedExecutorPoolSlots,
   resolveContainerNamespace,
+} from "./executor-pool.ts";
+import type {
+  Env,
+  ExecutorContainerStub,
+  ExecutorTier,
 } from "./executor-utils.ts";
 
 type ProxyTokenContainerTarget = {
@@ -19,7 +20,6 @@ function collectProxyTokenContainerTargets(
   runId: string,
   additional?: { tier: ExecutorTier; containerId: string },
 ): ProxyTokenContainerTarget[] {
-  const config = getExecutorPoolConfig(env);
   const targets = new Map<string, ProxyTokenContainerTarget>();
   const add = (tier: ExecutorTier, containerId: string) => {
     const key = `${tier}:${containerId}`;
@@ -31,13 +31,8 @@ function collectProxyTokenContainerTargets(
     });
   };
 
-  for (let i = 0; i < config.tier1WarmPoolSize; i++) {
-    add(1, poolSlotId(env, 1, i));
-  }
-  if (env.EXECUTOR_CONTAINER_TIER3) {
-    for (let i = 0; i < config.tier3PoolSize; i++) {
-      add(3, poolSlotId(env, 3, i));
-    }
+  for (const { tier, containerId } of managedExecutorPoolSlots(env)) {
+    add(tier, containerId);
   }
 
   // Explicit-tier dispatches historically defaulted their container id to the

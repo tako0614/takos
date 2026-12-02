@@ -18,9 +18,9 @@ import {
 } from "./executor-proxy-config.ts";
 
 import { constantTimeEqualsString } from "../../shared/utils/constant-time.ts";
+import { resolveExecutorTierCapacity } from "./executor-pool.ts";
 import {
   AGENT_PROXY_SCOPES,
-  resolveExecutorTierCapacity,
   type AgentExecutorEnv,
   type ExecutorPoolLoad,
   type ExecutorTier,
