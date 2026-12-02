@@ -23,6 +23,16 @@ export type SqsQueueConfig = {
   queueName?: LocalQueueName;
 };
 
+export function readSqsQueueEnvironment(
+  readEnv: (name: string) => string | undefined,
+): Pick<SqsQueueConfig, "region" | "accessKeyId" | "secretAccessKey"> {
+  return {
+    region: readEnv("AWS_REGION") || "us-east-1",
+    accessKeyId: readEnv("AWS_ACCESS_KEY_ID"),
+    secretAccessKey: readEnv("AWS_SECRET_ACCESS_KEY"),
+  };
+}
+
 /**
  * Create an SQS-backed adapter that implements both the standard message queue (send)
  * interface and the ConsumableQueue (receive) interface required by the

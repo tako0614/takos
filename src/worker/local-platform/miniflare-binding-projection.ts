@@ -2,7 +2,6 @@
 // Cache identity, runtime startup, consumers, and disposal stay in the registry.
 import { getEnv } from "@takos/worker-platform-utils/runtime-env";
 import type { WorkerBinding } from "./tenant-binding-snapshot.ts";
-import { resolveGoogleCloudProjectFromProcess } from "../platform/gcp-project.ts";
 import {
   createAiServiceHandler,
   createAnalyticsServiceHandler,
@@ -43,6 +42,10 @@ type BackendQueueBinding = WorkerBinding & {
   subscription_name?: string;
 };
 
+function readCloudQueueEnv(name: string): string | undefined {
+  return getEnv(name)?.trim();
+}
+
 async function createBackendQueueAdapter(
   binding: BackendQueueBinding,
 ): Promise<BackendQueueAdapter | null> {
@@ -59,19 +62,20 @@ async function createBackendQueueAdapter(
           `Message queue binding "${binding.name}" requires queue_url for SQS`,
         );
       }
-      const { createSqsQueue } = await import("../adapters/sqs-queue.ts");
+      const { createSqsQueue, readSqsQueueEnvironment } = await import(
+        "../adapters/sqs-queue.ts"
+      );
       return createSqsQueue({
-        region: getEnv("AWS_REGION")?.trim() || "us-east-1",
+        ...readSqsQueueEnvironment(readCloudQueueEnv),
         queueUrl: binding.queue_url,
-        accessKeyId: getEnv("AWS_ACCESS_KEY_ID")?.trim(),
-        secretAccessKey: getEnv("AWS_SECRET_ACCESS_KEY")?.trim(),
       });
     }
     case "pubsub": {
-      const { createPubSubQueue } = await import("../adapters/pubsub-queue.ts");
+      const { createPubSubQueue, readPubSubQueueEnvironment } = await import(
+        "../adapters/pubsub-queue.ts"
+      );
       return createPubSubQueue({
-        projectId: resolveGoogleCloudProjectFromProcess(),
-        keyFilePath: getEnv("GOOGLE_APPLICATION_CREDENTIALS")?.trim(),
+        ...readPubSubQueueEnvironment(readCloudQueueEnv),
         topicName: binding.queue_name || binding.name,
         subscriptionName: binding.subscription_name,
       });
