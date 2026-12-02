@@ -11,7 +11,6 @@ import {
   LOCAL_QUEUE_NAMES,
   type LocalQueueName,
 } from "../bindings/queue/runtime.ts";
-import { resolveGoogleCloudProjectFromProcess } from "../../platform/gcp-project.ts";
 
 // ---------------------------------------------------------------------------
 // Message queue configuration
@@ -50,12 +49,12 @@ async function tryCreateSqsQueue<T>(
 ): Promise<MessageQueueBinding<T> | null> {
   const sqsUrl = optionalEnv(SQS_ENV_MAP[name]);
   if (!sqsUrl) return null;
-  const { createSqsQueue } = await import("../../adapters/sqs-queue.ts");
+  const { createSqsQueue, readSqsQueueEnvironment } = await import(
+    "../../adapters/sqs-queue.ts"
+  );
   return createSqsQueue<T>({
-    region: optionalEnv("AWS_REGION") ?? "us-east-1",
+    ...readSqsQueueEnvironment(optionalEnv),
     queueUrl: sqsUrl,
-    accessKeyId: optionalEnv("AWS_ACCESS_KEY_ID"),
-    secretAccessKey: optionalEnv("AWS_SECRET_ACCESS_KEY"),
     queueName: logicalName,
   });
 }
@@ -66,11 +65,12 @@ async function tryCreatePubSubQueue<T>(
 ): Promise<MessageQueueBinding<T> | null> {
   const pubsubTopic = optionalEnv(PUBSUB_ENV_MAP[name]);
   if (!pubsubTopic) return null;
-  const { createPubSubQueue } = await import("../../adapters/pubsub-queue.ts");
+  const { createPubSubQueue, readPubSubQueueEnvironment } = await import(
+    "../../adapters/pubsub-queue.ts"
+  );
   return createPubSubQueue<T>({
-    projectId: resolveGoogleCloudProjectFromProcess(),
+    ...readPubSubQueueEnvironment(optionalEnv),
     topicName: pubsubTopic,
-    keyFilePath: optionalEnv("GOOGLE_APPLICATION_CREDENTIALS"),
     subscriptionName: optionalEnv(PUBSUB_SUBSCRIPTION_ENV_MAP[name]),
     queueName: logicalName,
   });

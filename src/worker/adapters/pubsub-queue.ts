@@ -1,4 +1,5 @@
 import type { Message, PubSub } from "@google-cloud/pubsub";
+import { resolveGoogleCloudProject } from "../platform/gcp-project.ts";
 import type { MessageQueueBinding } from "../shared/types/bindings.ts";
 import type {
   ConsumableQueue,
@@ -19,6 +20,17 @@ export type PubSubQueueConfig = {
   /** Logical queue name used by the service loop for DLQ / retry-limit lookup. */
   queueName?: LocalQueueName;
 };
+
+export function readPubSubQueueEnvironment(
+  readEnv: (name: string) => string | undefined,
+): Pick<PubSubQueueConfig, "projectId" | "keyFilePath"> {
+  return {
+    projectId: resolveGoogleCloudProject({
+      GOOGLE_CLOUD_PROJECT: readEnv("GOOGLE_CLOUD_PROJECT"),
+    }),
+    keyFilePath: readEnv("GOOGLE_APPLICATION_CREDENTIALS"),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
