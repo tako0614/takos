@@ -16,16 +16,13 @@ import type {
   ChatStreamingState,
   ChatTimelineEntry,
 } from "../../chat-types.ts";
-import { isRunInRootTree } from "../../timeline.ts";
+import { isRunInRootTree, TERMINAL_RUN_STATUSES } from "../../timeline.ts";
 import {
   type PendingSessionDiffSummary,
   type SessionDiffState,
   useWsSessionDiff,
 } from "./useWsSessionDiff.ts";
-import {
-  TERMINAL_RUN_STATUSES,
-  useWsMessageProcessor,
-} from "./useWsMessageProcessor.ts";
+import { useWsMessageProcessor } from "./useWsMessageProcessor.ts";
 import { useConnectionManagerWithFallback } from "./useConnectionManagerWithFallback.ts";
 
 export type { SessionDiffState } from "./useWsSessionDiff.ts";
@@ -137,7 +134,7 @@ export function useWebSocketConnection({
       verifyRunStatus: processor.verifyRunStatus,
       upsertRunMeta: processor.upsertRunMeta,
       handleRunCompletedRef: processor.handleRunCompletedRef,
-      handleWebSocketEventRef: processor.handleWebSocketEventRef,
+      handleRunEventRef: processor.handleRunEventRef,
     },
   });
 

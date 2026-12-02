@@ -1,19 +1,17 @@
 import type { Setter } from "solid-js";
 import type { Run } from "../../../../types/index.ts";
-import type { WebSocketEventPayload } from "../../timeline.ts";
+import type { TranslationKey } from "../../../../store/i18n.ts";
+import type { ChatStreamingState } from "../../chat-types.ts";
 import {
+  parseEventData,
   parseTimelineEventId,
+  type RunEventPayload,
   TERMINAL_RUN_STATUSES,
 } from "../../timeline.ts";
-import type { TranslationKey } from "../../../../store/i18n.ts";
-
-// Re-exported for back-compat: other hooks import TERMINAL_RUN_STATUSES from here.
-// The single definition now lives in timeline.ts (the existing dependency edge).
-export { TERMINAL_RUN_STATUSES };
 
 type MutableRefObject<T> = { current: T };
 
-export const VALID_RUN_STATUSES: Set<string> = new Set([
+const VALID_RUN_STATUSES: ReadonlySet<string> = new Set([
   "pending",
   "queued",
   "running",
@@ -22,14 +20,14 @@ export const VALID_RUN_STATUSES: Set<string> = new Set([
   "cancelled",
 ]);
 
-export const ACTIVE_RUN_STATUSES: Set<string> = new Set([
+export const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "pending",
   "queued",
   "running",
 ]);
 
-export function getRunStatusFromPayload(
-  payload: WebSocketEventPayload,
+function getRunStatusFromPayload(
+  payload: RunEventPayload,
 ): Run["status"] | null {
   const status = payload.status ?? payload.run?.status;
   if (status && VALID_RUN_STATUSES.has(status)) {
@@ -38,34 +36,35 @@ export function getRunStatusFromPayload(
   return null;
 }
 
-export function resolveThinkingText(
-  payload: WebSocketEventPayload,
+function resolveThinkingText(
+  payload: RunEventPayload,
   t: EventHandlerContext["t"],
 ): string {
   return payload.message || payload.content || payload.text ||
     t("timelineThinking");
 }
 
-// ---------------------------------------------------------------------------
-// Extracted event handlers -- each corresponds to a case in the event dispatch.
-// They share a common signature via EventHandlerContext.
-// ---------------------------------------------------------------------------
-
-export interface EventHandlerContext {
-  payload: WebSocketEventPayload;
-  runId: string;
-  eventId: number | undefined;
-  eventType: string;
-  isPrimaryRun: boolean;
-  // deps
+interface RunEventProcessor {
+  setCurrentRun: Setter<Run | null>;
+  setIsLoading: Setter<boolean>;
+  setStreaming: Setter<ChatStreamingState>;
+  resetStreamingState: () => void;
+  appendTimelineEntry: (
+    runId: string,
+    eventType: string,
+    payload: RunEventPayload,
+    eventId?: number,
+    createdAt?: number,
+  ) => void;
   verifyRunStatus: (
     runId: string,
     refreshMessages?: boolean,
   ) => Promise<boolean | undefined>;
-  isMountedRef: MutableRefObject<boolean>;
-  currentRunIdRef: MutableRefObject<string | null>;
-  lastEventIdRef: MutableRefObject<number>;
-  handleWebSocketEventRef: MutableRefObject<
+  upsertRunMeta: (run: Partial<Run> & { id: string }) => void;
+  handleRunCompletedRef: MutableRefObject<
+    (run?: Partial<Run>, sessionId?: string | null) => Promise<void>
+  >;
+  handleRunEventRef: MutableRefObject<
     (
       eventType: string,
       data: unknown,
@@ -73,25 +72,26 @@ export interface EventHandlerContext {
       sourceRunId?: string,
     ) => void
   >;
-  handleRunCompletedRef: MutableRefObject<
-    (run?: Partial<Run>, sessionId?: string | null) => Promise<void>
-  >;
-  setCurrentRun: Setter<Run | null>;
-  setStreaming: Setter<
-    import("../../chat-types.ts").ChatStreamingState
-  >;
-  setIsLoading: Setter<boolean>;
+}
+
+export interface RunEventHandlerOptions {
+  processor: RunEventProcessor;
+  isMountedRef: MutableRefObject<boolean>;
+  currentRunIdRef: MutableRefObject<string | null>;
+  lastEventIdRef: MutableRefObject<number>;
   setError: (value: string | null) => void;
-  closeWebSocket: () => void;
-  resetStreamingState: () => void;
-  appendTimelineEntry: (
-    runId: string,
-    eventType: string,
-    payload: WebSocketEventPayload,
-    eventId?: number,
-    createdAt?: number,
-  ) => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+}
+
+interface EventHandlerContext
+  extends Omit<RunEventHandlerOptions, "processor">,
+    Omit<RunEventProcessor, "upsertRunMeta"> {
+  payload: RunEventPayload;
+  runId: string;
+  eventId: number | undefined;
+  eventType: string;
+  isPrimaryRun: boolean;
+  closeTransport: () => void;
 }
 
 function handleConnectedEvent(ctx: EventHandlerContext): void {
@@ -114,7 +114,7 @@ function handleReplayEvent(ctx: EventHandlerContext): void {
     lastEventIdRef,
     verifyRunStatus,
     isMountedRef,
-    handleWebSocketEventRef,
+    handleRunEventRef,
   } = ctx;
   if (!currentRunIdRef.current) return;
 
@@ -131,7 +131,7 @@ function handleReplayEvent(ctx: EventHandlerContext): void {
           if (replayEventId <= lastEventIdRef.current) continue;
           lastEventIdRef.current = replayEventId;
         }
-        handleWebSocketEventRef.current(
+        handleRunEventRef.current(
           event.type,
           event.data,
           replayEventId,
@@ -309,7 +309,7 @@ function handleRunFailedEvent(ctx: EventHandlerContext): void {
   if (ctx.isPrimaryRun) {
     ctx.setIsLoading(false);
     ctx.setCurrentRun(null);
-    ctx.closeWebSocket();
+    ctx.closeTransport();
     ctx.resetStreamingState();
     ctx.setError(ctx.payload.error || ctx.t("networkError"));
   }
@@ -318,7 +318,7 @@ function handleRunFailedEvent(ctx: EventHandlerContext): void {
 
 type EventHandler = (ctx: EventHandlerContext) => void;
 
-export const EVENT_DISPATCH: Record<string, EventHandler> = {
+const EVENT_DISPATCH: Record<string, EventHandler> = {
   connected: handleConnectedEvent,
   replay: handleReplayEvent,
   subscribed: () => {},
@@ -334,3 +334,65 @@ export const EVENT_DISPATCH: Record<string, EventHandler> = {
   cancelled: handleTerminalEvent,
   "run.failed": handleRunFailedEvent,
 };
+
+export const RUN_EVENT_TYPES: readonly string[] = Object.keys(EVENT_DISPATCH);
+
+/** Bind dispatch to the caller's teardown of the active transports. */
+export function bindRunEventHandler(
+  { processor, isMountedRef, currentRunIdRef, lastEventIdRef, setError, t }:
+    RunEventHandlerOptions,
+  closeTransport: () => void,
+): void {
+  const {
+    upsertRunMeta,
+    handleRunEventRef,
+    verifyRunStatus,
+    handleRunCompletedRef,
+    setCurrentRun,
+    setStreaming,
+    setIsLoading,
+    resetStreamingState,
+    appendTimelineEntry,
+  } = processor;
+
+  handleRunEventRef.current = (
+    eventType: string,
+    data: unknown,
+    eventId?: number,
+    sourceRunId?: string,
+  ) => {
+    const payload = parseEventData(data);
+    const runId = payload.run?.id || sourceRunId || currentRunIdRef.current ||
+      "";
+    if (!runId) return;
+    const isPrimaryRun = runId === currentRunIdRef.current;
+    if (payload.run?.id) {
+      upsertRunMeta(payload.run as Partial<Run> & { id: string });
+    }
+
+    const handler = EVENT_DISPATCH[eventType];
+    if (handler) {
+      handler({
+        payload,
+        runId,
+        eventId,
+        eventType,
+        isPrimaryRun,
+        verifyRunStatus,
+        handleRunCompletedRef,
+        setCurrentRun,
+        setStreaming,
+        setIsLoading,
+        resetStreamingState,
+        appendTimelineEntry,
+        isMountedRef,
+        currentRunIdRef,
+        lastEventIdRef,
+        handleRunEventRef,
+        setError,
+        closeTransport,
+        t,
+      });
+    }
+  };
+}

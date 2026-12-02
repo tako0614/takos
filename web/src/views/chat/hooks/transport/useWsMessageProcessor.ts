@@ -19,26 +19,11 @@ import {
   normalizeTimelineEventType,
   parseEventData,
   summarizeEvent,
-  type WebSocketEventPayload,
-} from "../../timeline.ts";
-
-// Re-export from wsEventHandlers for consumers that import from this module
-export {
-  ACTIVE_RUN_STATUSES,
-  EVENT_DISPATCH,
-  type EventHandlerContext,
-  getRunStatusFromPayload,
-  resolveThinkingText,
+  type RunEventPayload,
   TERMINAL_RUN_STATUSES,
-  VALID_RUN_STATUSES,
-} from "./wsEventHandlers.ts";
-
-import { ACTIVE_RUN_STATUSES, TERMINAL_RUN_STATUSES } from "./wsEventHandlers.ts";
-
-export {
-  parseEventData,
-  type WebSocketEventPayload,
 } from "../../timeline.ts";
+
+import { ACTIVE_RUN_STATUSES } from "./runEventHandlers.ts";
 
 type MutableRefObject<T> = { current: T };
 
@@ -87,7 +72,7 @@ export interface UseWsMessageProcessorResult {
   appendTimelineEntry: (
     runId: string,
     eventType: string,
-    payload: WebSocketEventPayload,
+    payload: RunEventPayload,
     eventId?: number,
     createdAt?: number,
   ) => void;
@@ -99,7 +84,7 @@ export interface UseWsMessageProcessorResult {
   handleRunCompletedRef: MutableRefObject<
     (run?: Partial<Run>, sessionId?: string | null) => Promise<void>
   >;
-  handleWebSocketEventRef: MutableRefObject<
+  handleRunEventRef: MutableRefObject<
     (
       eventType: string,
       data: unknown,
@@ -154,7 +139,7 @@ export function useWsMessageProcessor({
   > = {
     current: async () => {},
   };
-  const handleWebSocketEventRef: MutableRefObject<
+  const handleRunEventRef: MutableRefObject<
     (
       eventType: string,
       data: unknown,
@@ -321,7 +306,7 @@ export function useWsMessageProcessor({
   const appendTimelineEntry = (
     runId: string,
     eventType: string,
-    payload: WebSocketEventPayload,
+    payload: RunEventPayload,
     eventId?: number,
     createdAt?: number,
   ) => {
@@ -465,7 +450,7 @@ export function useWsMessageProcessor({
     appendTimelineEntry,
     verifyRunStatus,
     handleRunCompletedRef,
-    handleWebSocketEventRef,
+    handleRunEventRef,
     runEventCursorRef,
   };
 }
