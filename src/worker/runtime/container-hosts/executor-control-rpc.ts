@@ -22,7 +22,12 @@ import {
   buildRunNotifierEmitRequest,
   getRunNotifierStub,
 } from "../../application/services/run-notifier/index.ts";
-import { transitionRunTerminalAtomically } from "../../application/services/runs/terminal-transition.ts";
+import {
+  controlTerminalEventKey,
+  readControlTerminalReplay,
+  transitionRunTerminalAtomically,
+  type ControlTerminalTransitionInput,
+} from "../../application/services/runs/terminal-transition.ts";
 import type { Env } from "../../shared/types/index.ts";
 import {
   classifyProxyError,
@@ -258,70 +263,39 @@ export async function handleUpdateRunStatus(
       );
       const completedAt = new Date().toISOString();
       const eventType = status === "failed" ? "error" : status;
+      const transitionInput: ControlTerminalTransitionInput = {
+        runId,
+        status,
+        expectedStatuses: ["running"],
+        ...(serviceId ? { expectedServiceId: serviceId } : {}),
+        ...(leaseVersion === undefined
+          ? {}
+          : { expectedLeaseVersion: leaseVersion }),
+        completedAt,
+        usage: normalizedUsage,
+        ...(output === undefined ? {} : { output }),
+        ...(errorMessage === undefined ? {} : { error: errorMessage }),
+        eventType,
+        terminalEvent: terminalPayload,
+      };
       const transition = await transitionRunTerminalAtomically(
         env.DB,
-        {
-          runId,
-          status,
-          expectedStatuses: ["running"],
-          ...(serviceId ? { expectedServiceId: serviceId } : {}),
-          ...(leaseVersion === undefined
-            ? {}
-            : { expectedLeaseVersion: leaseVersion }),
-          completedAt,
-          usage: normalizedUsage,
-          ...(output === undefined ? {} : { output }),
-          ...(errorMessage === undefined ? {} : { error: errorMessage }),
-          eventType,
-          terminalEvent: terminalPayload,
-        },
+        transitionInput,
         { offloadBucket: env.TAKOS_OFFLOAD },
       );
-      let completionKey = transition.completionKey;
-      let terminalEventId = transition.eventId;
-      if (!transition.committed) {
-        // A retry after an ambiguous terminal response finds no active row.
-        // Treat only the exact same lease/outcome as idempotent; another
-        // terminal winner remains a conflict. Its durable outbox can then be
-        // flushed again using the completion key committed by that winner.
-        const current = await getDb(env.DB)
-          .select({
-            status: runs.status,
-            usage: runs.usage,
-            output: runs.output,
-            error: runs.error,
-            serviceId: runs.serviceId,
-            leaseVersion: runs.leaseVersion,
-            completionKey: runs.completionKey,
-          })
-          .from(runs)
-          .where(eq(runs.id, runId))
-          .get();
-        const idempotent = Boolean(
-          current &&
-          current.status === status &&
-          current.usage === JSON.stringify(normalizedUsage) &&
-          (output === undefined || current.output === output) &&
-          (errorMessage === undefined || current.error === errorMessage) &&
-          (!serviceId || current.serviceId === serviceId) &&
-          (leaseVersion === undefined ||
-            current.leaseVersion === leaseVersion) &&
-          current.completionKey,
-        );
-        if (!idempotent || !current?.completionKey) {
-          return err("Lease lost", 409);
+      const terminalEvent = transition.committed
+        ? {
+          completionKey: transition.completionKey,
+          eventKey: controlTerminalEventKey(
+            runId,
+            transition.completionKey,
+            status,
+          ),
+          eventId: transition.eventId,
         }
-        completionKey = current.completionKey;
-        const replayEventKey = `run:${runId}:control:${completionKey}:terminal-status:${status}`;
-        const existingEvent = await getDb(env.DB)
-          .select({ id: runEvents.id })
-          .from(runEvents)
-          .where(eq(runEvents.eventKey, replayEventKey))
-          .get();
-        terminalEventId = existingEvent?.id ?? null;
-      }
-
-      const eventKey = `run:${runId}:control:${completionKey}:terminal-status:${status}`;
+        : await readControlTerminalReplay(env.DB, transitionInput);
+      if (!terminalEvent) return err("Lease lost", 409);
+      const { completionKey, eventKey, eventId } = terminalEvent;
       try {
         const stub = getRunNotifierStub(env, runId);
         const response = await stub.fetch(
@@ -330,7 +304,7 @@ export async function handleUpdateRunStatus(
               runId,
               eventType,
               terminalPayload,
-              terminalEventId,
+              eventId,
             ),
             dedup_key: eventKey,
           }),

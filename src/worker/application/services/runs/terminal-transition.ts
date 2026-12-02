@@ -5,6 +5,8 @@ import type {
   SqlResultBinding,
   SqlTransactionSessionBinding,
 } from "../../../shared/types/bindings.ts";
+import { getDb, runEvents, runs } from "../../../infra/db/index.ts";
+import { eq } from "drizzle-orm";
 import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
 import { computeSHA256 } from "../../../shared/utils/hash.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
@@ -41,6 +43,66 @@ export interface ControlTerminalTransitionOptions {
 type StatementFactory =
   | Pick<SqlDatabaseBinding, "prepare">
   | Pick<SqlTransactionSessionBinding, "prepare">;
+
+export function controlTerminalEventKey(
+  runId: string,
+  completionKey: string,
+  status: ControlTerminalStatus,
+): string {
+  return `run:${runId}:control:${completionKey}:terminal-status:${status}`;
+}
+
+/** Resolve a retry against the outcome and lease that already committed. */
+export async function readControlTerminalReplay(
+  db: SqlDatabaseBinding,
+  input: ControlTerminalTransitionInput,
+): Promise<{
+  completionKey: string;
+  eventKey: string;
+  eventId: number | null;
+} | null> {
+  const current = await getDb(db)
+    .select({
+      status: runs.status,
+      usage: runs.usage,
+      output: runs.output,
+      error: runs.error,
+      serviceId: runs.serviceId,
+      leaseVersion: runs.leaseVersion,
+      completionKey: runs.completionKey,
+    })
+    .from(runs)
+    .where(eq(runs.id, input.runId))
+    .get();
+  if (
+    !(
+      current &&
+      current.status === input.status &&
+      current.usage === JSON.stringify(input.usage) &&
+      (input.output === undefined || current.output === input.output) &&
+      (input.error === undefined || current.error === input.error) &&
+      (!input.expectedServiceId || current.serviceId === input.expectedServiceId) &&
+      (input.expectedLeaseVersion === undefined ||
+        current.leaseVersion === input.expectedLeaseVersion) &&
+      current.completionKey
+    )
+  ) {
+    return null;
+  }
+
+  const completionKey = current.completionKey;
+  const eventKey = controlTerminalEventKey(
+    input.runId,
+    completionKey,
+    input.status,
+  );
+  const existingEvent = await getDb(db)
+    .select({ id: runEvents.id })
+    .from(runEvents)
+    .where(eq(runEvents.eventKey, eventKey))
+    .get();
+  return { completionKey, eventKey, eventId: existingEvent?.id ?? null };
+}
 
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -113,7 +175,11 @@ function buildStatements(
     updateArgs.push(expectedEngineCheckpoint);
   }
 
-  const eventKey = `run:${input.runId}:control:${completionKey}:terminal-status:${input.status}`;
+  const eventKey = controlTerminalEventKey(
+    input.runId,
+    completionKey,
+    input.status,
+  );
   const statements: SqlPreparedStatementBinding[] = [
     factory
       .prepare(
