@@ -851,12 +851,11 @@ async fn execute_run(
             // A model/engine failure is finalized once with its real usage.
             // `FinalizationError` keeps an unconfirmed terminal transport from
             // being rewritten as a second zero-usage failure at the task edge.
-            let checkpoint_turn_messages = match durable_checkpoint_repository.as_ref() {
-                Some(repository) => repository.load_current().await.ok().flatten(),
-                None => None,
-            }
-            .and_then(|checkpoint| ExecutionState::from_checkpoint(checkpoint).ok())
-            .map(|(state, _, _)| state.turn_messages);
+            let checkpoint_turn_messages = if durable_checkpoint_repository.is_some() {
+                read_checkpoint_turn_messages(&client).await
+            } else {
+                None
+            };
             handle_failure(&client, &err, usage, checkpoint_turn_messages.as_deref()).await
         }
     };
@@ -870,6 +869,14 @@ async fn execute_run(
     }
     cleanup_result.ok();
     finalization_result
+}
+
+async fn read_checkpoint_turn_messages(
+    client: &ControlRpcClient,
+) -> Option<Vec<ConversationMessage>> {
+    let (checkpoint, _, _) = client.load_engine_checkpoint().await.ok()?;
+    let (state, _, _) = ExecutionState::from_checkpoint(checkpoint?).ok()?;
+    Some(state.turn_messages)
 }
 
 fn worker_context_run_options(
@@ -1060,12 +1067,13 @@ mod tests {
     use axum::response::{IntoResponse, Response};
     use axum::routing::post;
     use axum::{Json, Router};
+    use std::collections::VecDeque;
     use std::sync::Arc;
     use std::time::Duration;
     use takos_agent_engine::domain::LoopStatus;
     use takos_agent_engine::ids::{LoopId, SessionId};
-    use takos_agent_engine::model::{ConversationMessage, ConversationRole};
-    use takos_agent_engine::{ExecutionProfile, SessionResponse};
+    use takos_agent_engine::model::{ConversationMessage, ConversationRole, ToolCallRequest};
+    use takos_agent_engine::{ExecutionProfile, ExecutionState, SessionRequest, SessionResponse};
     use tokio::sync::Mutex;
     use tokio_util::sync::CancellationToken;
 
@@ -1377,13 +1385,13 @@ mod tests {
     struct AgentE2eState {
         base_url: String,
         requests: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
-        checkpoint_fatal_error: bool,
+        checkpoint_loads: Arc<Mutex<VecDeque<(StatusCode, serde_json::Value)>>>,
     }
 
     async fn agent_e2e_handler(
         State(state): State<AgentE2eState>,
         request: Request<Body>,
-    ) -> Json<serde_json::Value> {
+    ) -> Response {
         let path = request.uri().path().to_string();
         let body = to_bytes(request.into_body(), 1024 * 1024)
             .await
@@ -1426,17 +1434,15 @@ mod tests {
                 "openai": "sk-e2e",
                 "openaiEndpoint": format!("{}/v1/chat/completions", state.base_url)
             }),
-            "/api/internal/v1/agent-control/engine-checkpoint-load" => serde_json::json!({
-                "checkpoint": null,
-                "usage": {
-                    "inputTokens": 0,
-                    "outputTokens": 0,
-                    "cachedInputTokens": 0
-                },
-                "fatalError": state.checkpoint_fatal_error.then_some(
-                    crate::tool_bridge::UNCERTAIN_SIDE_EFFECT_FATAL_ERROR
-                )
-            }),
+            "/api/internal/v1/agent-control/engine-checkpoint-load" => {
+                if let Some((status, response)) = state.checkpoint_loads.lock().await.pop_front() {
+                    return (status, Json(response)).into_response();
+                }
+                serde_json::json!({
+                    "checkpoint": null,
+                    "usage": { "inputTokens": 0, "outputTokens": 0, "cachedInputTokens": 0 }
+                })
+            }
             "/v1/chat/completions" => serde_json::json!({
                 "choices": [{
                     "message": { "content": "e2e completed", "tool_calls": [] }
@@ -1449,7 +1455,7 @@ mod tests {
             }),
             _ => serde_json::json!({}),
         };
-        Json(response)
+        Json(response).into_response()
     }
 
     #[tokio::test]
@@ -1462,7 +1468,7 @@ mod tests {
         let state = AgentE2eState {
             base_url: format!("http://{address}"),
             requests: requests.clone(),
-            checkpoint_fatal_error: false,
+            checkpoint_loads: Arc::default(),
         };
         let app = Router::new()
             .fallback(post(agent_e2e_handler))
@@ -1539,6 +1545,149 @@ mod tests {
 
     #[tokio::test]
     async fn recovered_uncertain_side_effect_terminalizes_without_model_or_tool_replay() {
+        use crate::tool_bridge::UNCERTAIN_SIDE_EFFECT_FATAL_ERROR;
+        use serde_json::{json, Value};
+
+        let session_id = SessionId::new();
+        let mut execution = ExecutionState::from_request(
+            SessionRequest {
+                session_id: Some(session_id),
+                user_message: "current question".to_string(),
+                plan: None,
+            },
+            session_id,
+            LoopId::new(),
+        );
+        execution.execution_profile = ExecutionProfile::ExternalContext;
+        let startup_checkpoint = execution
+            .checkpoint("run_model".to_string(), LoopStatus::Running)
+            .expect("startup checkpoint");
+        let usage = json!({ "inputTokens": 120, "outputTokens": 30, "cachedInputTokens": 20 });
+        let startup = json!({
+            "checkpoint": startup_checkpoint,
+            "usage": usage,
+            "fatalError": UNCERTAIN_SIDE_EFFECT_FATAL_ERROR
+        });
+
+        let tool_call = ToolCallRequest {
+            id: Some("pending-e2e".to_string()),
+            name: "example_tool".to_string(),
+            arguments: json!({}),
+        };
+        execution.turn_messages.push(ConversationMessage {
+            role: ConversationRole::Assistant,
+            content: "latest checkpoint".to_string(),
+            tool_call_id: None,
+            tool_calls: vec![tool_call],
+        });
+        let current_checkpoint = execution
+            .checkpoint("execute_tools".to_string(), LoopStatus::Running)
+            .expect("current checkpoint");
+        // The late reply deliberately disagrees with the selected usage and error.
+        let terminal = json!({
+            "checkpoint": current_checkpoint,
+            "usage": { "inputTokens": 2, "outputTokens": 1, "cachedInputTokens": 0 },
+            "fatalError": "operation cancelled"
+        });
+        let mut no_checkpoint = terminal.clone();
+        no_checkpoint["checkpoint"] = Value::Null;
+        let mut malformed = terminal.clone();
+        malformed["fatalError"] = json!(42);
+        let cases = [
+            ("current", StatusCode::OK, terminal, 1),
+            ("null", StatusCode::OK, no_checkpoint, 1),
+            ("malformed", StatusCode::OK, malformed, 3),
+            (
+                "unavailable",
+                StatusCode::SERVICE_UNAVAILABLE,
+                json!({ "error": "checkpoint read unavailable" }),
+                3,
+            ),
+        ];
+
+        for (case, status, response, terminal_attempts) in cases {
+            let replies = std::iter::once((StatusCode::OK, startup.clone()))
+                .chain(std::iter::repeat_n((status, response), terminal_attempts))
+                .collect();
+            let requests = execute_uncertain_recovery(replies).await;
+            assert!(requests[0].0.ends_with("/heartbeat"), "{case}");
+            assert!(
+                requests.iter().all(|(path, _)| {
+                    path != "/v1/chat/completions"
+                        && !path.ends_with("/tool-execute")
+                        && !path.ends_with("/engine-checkpoint-save")
+                        && !path.ends_with("/engine-checkpoint-clear")
+                }),
+                "{case}: execution must leave the checkpoint pointer and tools alone"
+            );
+
+            let mut lifecycle = Vec::new();
+            let mut completion = None;
+            for (path, body) in &requests {
+                if path.ends_with("/engine-checkpoint-load") {
+                    lifecycle.push("load");
+                    assert_eq!(
+                        body,
+                        &json!({
+                            "runId": "run-uncertain-recovery",
+                            "leaseVersion": 2,
+                            "checkpointProtocolVersion": 2
+                        }),
+                        "{case}"
+                    );
+                } else if path.ends_with("/tool-cleanup") {
+                    lifecycle.push("cleanup");
+                } else if body["data"]["message"] == "Tool cleanup completed." {
+                    lifecycle.push("cleanup-completed");
+                } else if path.ends_with("/complete-run") {
+                    lifecycle.push("complete");
+                    completion = Some(body);
+                }
+            }
+            let mut expected = vec!["load", "cleanup", "cleanup-completed"];
+            expected.extend(std::iter::repeat_n("load", terminal_attempts));
+            expected.push("complete");
+            assert_eq!(lifecycle, expected, "{case}");
+
+            let mut messages = Vec::new();
+            if case == "current" {
+                messages.extend([
+                    json!({
+                        "role": "assistant",
+                        "content": "latest checkpoint",
+                        "tool_calls": [{ "id": "pending-e2e", "name": "example_tool", "arguments": {} }]
+                    }),
+                    json!({
+                        "role": "tool",
+                        "content": "Tool execution failed before a result was recorded.",
+                        "tool_call_id": "pending-e2e"
+                    }),
+                ]);
+            }
+            messages.push(json!({
+                "role": "assistant",
+                "content": "A remote side effect may already have completed, but Takos could not confirm its outcome. Verify the remote system before issuing any new operation; do not retry blindly."
+            }));
+            assert_eq!(
+                completion,
+                Some(&json!({
+                    "runId": "run-uncertain-recovery",
+                    "serviceId": "service-uncertain-recovery",
+                    "leaseVersion": 2,
+                    "status": "failed",
+                    "usage": usage,
+                    "output": null,
+                    "error": format!("tool error: {UNCERTAIN_SIDE_EFFECT_FATAL_ERROR}"),
+                    "messages": messages
+                })),
+                "{case}"
+            );
+        }
+    }
+
+    async fn execute_uncertain_recovery(
+        checkpoint_loads: VecDeque<(StatusCode, serde_json::Value)>,
+    ) -> Vec<(String, serde_json::Value)> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("e2e listener");
@@ -1547,7 +1696,7 @@ mod tests {
         let state = AgentE2eState {
             base_url: format!("http://{address}"),
             requests: requests.clone(),
-            checkpoint_fatal_error: true,
+            checkpoint_loads: Arc::new(Mutex::new(checkpoint_loads)),
         };
         let app = Router::new()
             .fallback(post(agent_e2e_handler))
@@ -1563,7 +1712,7 @@ mod tests {
             lease_version: Some(2),
             executor_tier: Some(1),
             executor_container_id: Some("container-uncertain-recovery".to_string()),
-            checkpoint_protocol_version: Some(1),
+            checkpoint_protocol_version: Some(2),
             control_rpc_base_url: state.base_url,
             control_rpc_token: "token-e2e".to_string(),
         };
@@ -1572,33 +1721,8 @@ mod tests {
             .await
             .expect("uncertain recovery should terminalize safely");
         server.abort();
-        let requests = requests.lock().await.clone();
-        assert!(
-            !requests
-                .iter()
-                .any(|(path, _)| path == "/v1/chat/completions"),
-            "recovery must not invoke the model"
-        );
-        assert!(
-            !requests
-                .iter()
-                .any(|(path, _)| path.ends_with("/tool-execute")),
-            "recovery must not replay a tool"
-        );
-        let completion = requests
-            .iter()
-            .find(|(path, _)| path.ends_with("/complete-run"))
-            .map(|(_, body)| body)
-            .expect("uncertain recovery must use atomic terminal completion");
-        assert_eq!(completion["status"], "failed");
-        assert!(completion["error"]
-            .as_str()
-            .is_some_and(|error| error.contains("side-effect outcome is uncertain")));
-        assert!(completion["messages"]
-            .as_array()
-            .and_then(|messages| messages.last())
-            .and_then(|message| message["content"].as_str())
-            .is_some_and(|content| content.contains("do not retry blindly")));
+        let observed = requests.lock().await.clone();
+        observed
     }
 
     #[test]
