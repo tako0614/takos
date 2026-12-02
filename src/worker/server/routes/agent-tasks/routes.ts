@@ -29,18 +29,18 @@ import {
 import { CUSTOM_TOOLS } from "../../../application/tools/custom/index.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { agentTasks, runs, threads } from "../../../infra/db/schema.ts";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { logError } from "../../../shared/utils/logger.ts";
 import {
   DEFAULT_PRIORITY,
   DEFAULT_STATUS,
   enrichTask,
-  enrichTasks,
   fetchTask,
+  listAgentTasks,
   toApiTask,
   VALID_PRIORITIES,
   VALID_STATUSES,
-} from "./handlers.ts";
+} from "../../../application/services/agent/agent-tasks.ts";
 
 const CUSTOM_TOOL_NAMES = filterAgentAllowedToolNames(
   CUSTOM_TOOLS.map((tool) => tool.name),
@@ -90,21 +90,11 @@ export default new Hono<{ Bindings: Env; Variables: BaseVariables }>()
       throw new BadRequestError("Invalid status");
     }
 
-    const db = getDb(c.env.DB);
-    const conditions = [eq(agentTasks.accountId, access.space.id)];
-    if (status) {
-      conditions.push(eq(agentTasks.status, status));
-    }
-    const results = await db
-      .select()
-      .from(agentTasks)
-      .where(and(...conditions))
-      .orderBy(desc(agentTasks.updatedAt))
-      .limit(limit)
-      .offset(offset)
-      .all();
-
-    const tasks = await enrichTasks(c.env, results.map(toApiTask));
+    const tasks = await listAgentTasks(c.env, access.space.id, {
+      status,
+      limit,
+      offset,
+    });
 
     return c.json({ tasks });
   })

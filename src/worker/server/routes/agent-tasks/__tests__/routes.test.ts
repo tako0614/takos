@@ -5,7 +5,7 @@ import {
   applyAgentTaskStatusTimestamps,
   isTerminalAgentTaskStatus,
 } from "../routes.ts";
-import { VALID_STATUSES } from "../handlers.ts";
+import { VALID_STATUSES } from "../../../../application/services/agent/agent-tasks.ts";
 
 test("agent task statuses include failed", () => {
   assert(VALID_STATUSES.includes("failed"));
