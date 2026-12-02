@@ -1,11 +1,18 @@
-export type WorkerQueueKind =
-  | "runs"
-  | "runs_dlq"
-  | "index_jobs"
-  | "index_jobs_dlq"
-  | "notification_push"
-  | "notification_push_dlq";
+/** Names shared by Worker dispatch and the queue topology generator. */
+export const WORKER_QUEUE_SUFFIXES = Object.freeze({
+  runs_dlq: "runs-dlq",
+  runs: "runs",
+  index_jobs_dlq: "index-jobs-dlq",
+  index_jobs: "index-jobs",
+  notification_push_dlq: "notification-push-dlq",
+  notification_push: "notification-push",
+} as const);
 
+export type WorkerQueueKind = keyof typeof WORKER_QUEUE_SUFFIXES;
+
+const delimitedQueueSuffixes = Object.entries(WORKER_QUEUE_SUFFIXES).map(
+  ([kind, suffix]) => [kind as WorkerQueueKind, `-${suffix}`] as const,
+);
 const STAGING_SUFFIX = /-staging$/i;
 
 export function normalizeWorkerQueueName(queueName: string): string {
@@ -16,13 +23,8 @@ export function classifyWorkerQueueName(
   queueName: string,
 ): WorkerQueueKind | null {
   const normalized = normalizeWorkerQueueName(queueName);
-  if (normalized.endsWith("-runs-dlq")) return "runs_dlq";
-  if (normalized.endsWith("-runs")) return "runs";
-  if (normalized.endsWith("-index-jobs-dlq")) return "index_jobs_dlq";
-  if (normalized.endsWith("-index-jobs")) return "index_jobs";
-  if (normalized.endsWith("-notification-push-dlq")) {
-    return "notification_push_dlq";
+  for (const [kind, suffix] of delimitedQueueSuffixes) {
+    if (normalized.endsWith(suffix)) return kind;
   }
-  if (normalized.endsWith("-notification-push")) return "notification_push";
   return null;
 }

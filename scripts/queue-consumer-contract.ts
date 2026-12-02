@@ -27,6 +27,10 @@ import {
   DEAD_LETTER_QUEUE_RETRY_DELAY_SECONDS,
 } from "../src/worker/runtime/queues/dead-letter-policy.ts";
 import {
+  WORKER_QUEUE_SUFFIXES,
+  type WorkerQueueKind,
+} from "../src/worker/runtime/queues/queue-names.ts";
+import {
   INDEX_QUEUE_MAX_BATCH_SIZE,
   INDEX_QUEUE_MAX_BATCH_TIMEOUT_SECONDS,
   INDEX_QUEUE_MAX_CONCURRENCY,
@@ -66,10 +70,13 @@ const deadLetterDefaults = {
   deadLetterQueueKey: null,
 } as const;
 
-export const QUEUE_CONSUMERS: readonly QueueConsumerConfig[] = [
+type QueueConsumerSettings = Omit<QueueConsumerConfig, "queueKey" | "suffix"> & {
+  readonly queueKey: WorkerQueueKind;
+};
+
+const queueConsumerSettings: readonly QueueConsumerSettings[] = [
   {
     queueKey: "runs",
-    suffix: "runs",
     batchSize: 1,
     batchTimeoutSeconds: 1,
     maxRetries: RUN_QUEUE_MAX_RETRIES,
@@ -77,10 +84,9 @@ export const QUEUE_CONSUMERS: readonly QueueConsumerConfig[] = [
     retryDelaySeconds: RUN_QUEUE_RETRY_BASE_DELAY_SECONDS,
     deadLetterQueueKey: "runs_dlq",
   },
-  { queueKey: "runs_dlq", suffix: "runs-dlq", ...deadLetterDefaults },
+  { queueKey: "runs_dlq", ...deadLetterDefaults },
   {
     queueKey: "index_jobs",
-    suffix: "index-jobs",
     batchSize: INDEX_QUEUE_MAX_BATCH_SIZE,
     batchTimeoutSeconds: INDEX_QUEUE_MAX_BATCH_TIMEOUT_SECONDS,
     maxRetries: INDEX_QUEUE_MAX_RETRIES,
@@ -90,12 +96,10 @@ export const QUEUE_CONSUMERS: readonly QueueConsumerConfig[] = [
   },
   {
     queueKey: "index_jobs_dlq",
-    suffix: "index-jobs-dlq",
     ...deadLetterDefaults,
   },
   {
     queueKey: "notification_push",
-    suffix: "notification-push",
     batchSize: NOTIFICATION_PUSH_QUEUE_MAX_BATCH_SIZE,
     batchTimeoutSeconds: NOTIFICATION_PUSH_QUEUE_MAX_BATCH_TIMEOUT_SECONDS,
     maxRetries: NOTIFICATION_PUSH_QUEUE_MAX_RETRIES,
@@ -105,12 +109,18 @@ export const QUEUE_CONSUMERS: readonly QueueConsumerConfig[] = [
   },
   {
     queueKey: "notification_push_dlq",
-    suffix: "notification-push-dlq",
     ...deadLetterDefaults,
     maxRetries: NOTIFICATION_PUSH_DLQ_MAX_RETRIES,
     retryDelaySeconds: NOTIFICATION_PUSH_DLQ_RETRY_DELAY_SECONDS,
   },
 ];
+
+export const QUEUE_CONSUMERS: readonly QueueConsumerConfig[] =
+  queueConsumerSettings.map(({ queueKey, ...settings }) => ({
+    queueKey,
+    suffix: WORKER_QUEUE_SUFFIXES[queueKey],
+    ...settings,
+  }));
 
 /** Producer bindings, so the Worker's queue names come from here too. */
 export const QUEUE_PRODUCERS: readonly {
