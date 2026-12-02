@@ -1580,20 +1580,17 @@ mod tests {
         };
         let usage_tracker = Arc::new(crate::usage::UsageTracker::default());
         usage_tracker.restore(usage.clone());
-        let fatal_error = Arc::new(Mutex::new(None));
+        let fatal_state = crate::run_fatal_state::RunFatalState::default();
         let repository = super::ControlRpcLoopStateRepository::new(
             client.clone(),
             usage_tracker.clone(),
-            fatal_error.clone(),
+            fatal_state.clone(),
         );
         repository
             .save_checkpoint(checkpoint.clone())
             .await
             .expect("checkpoint save");
-        *fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            Some(crate::tool_bridge::UNCERTAIN_SIDE_EFFECT_FATAL_ERROR.to_string());
+        fatal_state.record_first("local fatal error".to_string());
         let mut reasonless_terminal = checkpoint.clone();
         reasonless_terminal.status = LoopStatus::Cancelled;
         repository
@@ -1607,9 +1604,7 @@ mod tests {
         let loaded = loaded.expect("stored checkpoint");
 
         usage_tracker.restore(crate::usage::UsageSnapshot::default());
-        *fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        assert_eq!(fatal_state.snapshot().as_deref(), Some("local fatal error"));
         let matching = repository
             .load_checkpoint(&session_id, &loop_id)
             .await
@@ -1618,16 +1613,15 @@ mod tests {
         assert_eq!(matching, checkpoint);
         assert_eq!(usage_tracker.snapshot(), usage);
         assert_eq!(
-            fatal_error
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .as_deref(),
+            fatal_state.snapshot().as_deref(),
             Some(crate::tool_bridge::UNCERTAIN_SIDE_EFFECT_FATAL_ERROR)
         );
 
         for (requested_session, requested_loop) in
             [(SessionId::new(), loop_id), (session_id, LoopId::new())]
         {
+            usage_tracker.restore(crate::usage::UsageSnapshot::default());
+            fatal_state.restore_checkpoint(None);
             let error = repository
                 .load_checkpoint(&requested_session, &requested_loop)
                 .await
@@ -1637,6 +1631,11 @@ mod tests {
                 takos_agent_engine::EngineError::Storage(message)
                     if message == "control-plane checkpoint identity does not match the requested loop"
             ));
+            assert_eq!(usage_tracker.snapshot(), usage);
+            assert_eq!(
+                fatal_state.snapshot().as_deref(),
+                Some(crate::tool_bridge::UNCERTAIN_SIDE_EFFECT_FATAL_ERROR)
+            );
         }
         repository
             .clear_checkpoint(&session_id, &loop_id)

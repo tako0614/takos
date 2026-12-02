@@ -17,8 +17,15 @@ pub mod engine_support;
 pub mod hash;
 pub mod model;
 pub mod redaction;
+pub mod run_fatal_state;
 pub mod skills;
 pub mod tool_bridge;
 pub mod usage;
 
 pub type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+impl tool_bridge::CompositeToolExecutor {
+    pub fn fatal_error(&self) -> Option<String> {
+        self.fatal_state().snapshot()
+    }
+}

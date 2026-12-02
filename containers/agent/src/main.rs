@@ -4,6 +4,7 @@ mod hash;
 mod model;
 mod redaction;
 mod run_completion;
+mod run_fatal_state;
 mod skills;
 mod tool_bridge;
 mod usage;
@@ -716,7 +717,7 @@ async fn execute_run(
     let composite_tool_executor =
         CompositeToolExecutor::new(client.clone(), tool_catalog.tools.clone())
             .with_cancellation_token(cancellation_token.clone());
-    let tool_execution_state = composite_tool_executor.clone();
+    let fatal_state = composite_tool_executor.fatal_state().clone();
     let exposed_tools = select_model_tools(&composite_tool_executor.exposed_tools());
     let model_runner = TakosModelRunner::new_with_runtime_credential_provider(
         payload.resolved_model(),
@@ -732,7 +733,7 @@ async fn execute_run(
         Some(Arc::new(ControlRpcLoopStateRepository::new(
             client.clone(),
             usage_tracker,
-            tool_execution_state.fatal_error_handle(),
+            fatal_state.clone(),
         )))
     } else {
         None
@@ -807,7 +808,7 @@ async fn execute_run(
         .await
         .ok();
     let run_options = worker_context_run_options(cancellation_token.clone(), conversation_history);
-    let mut run_result = if let Some(error) = tool_execution_state.fatal_error() {
+    let mut run_result = if let Some(error) = fatal_state.snapshot() {
         // A prior executor already crossed a commit-ambiguous side-effect
         // boundary. Do not recover the graph or invoke a model/tool again.
         Err(EngineError::Tool(error))
@@ -816,7 +817,7 @@ async fn execute_run(
     } else {
         run_turn_with_options(&engine_config, &deps, request, run_options).await
     };
-    if let Some(error) = tool_execution_state.fatal_error() {
+    if let Some(error) = fatal_state.snapshot() {
         run_result = Err(EngineError::Tool(error));
     }
 
