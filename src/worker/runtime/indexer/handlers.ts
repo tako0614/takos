@@ -16,8 +16,10 @@ import { accounts, getDb } from "../../infra/db/index.ts";
 import { eq } from "drizzle-orm";
 import { createEmbeddingsService } from "../../application/services/execution/embeddings.ts";
 import { createInfoUnitIndexer } from "../../application/services/source/info-units.ts";
-import { indexThreadContext } from "../../application/services/agent/index.ts";
-import { threadContextJobSource } from "../../application/services/agent/thread-context.ts";
+import {
+  indexThreadContext,
+  threadContextJobSource,
+} from "../../application/services/agent/thread-context.ts";
 import { AuthorizationError } from "@takos/worker-platform-utils/errors";
 import { buildMemoryPaths } from "../../application/services/memory-graph/path-builder.ts";
 import { recordAppUsage } from "../../application/services/app-usage/usage-recorder.ts";
