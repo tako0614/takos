@@ -1,3 +1,4 @@
+import type { PublicThreadShareResponse } from "../../../../contracts/public/rpc-types.ts";
 import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
 import type {
@@ -7,8 +8,8 @@ import type {
 import { BadRequestError } from "@takos/worker-platform-utils/errors";
 import { base64UrlEncode } from "../../../shared/utils/index.ts";
 import { hashPassword, verifyPassword } from "../identity/auth-utils.ts";
-import { getDb, threadShares } from "../../../infra/db/index.ts";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { getDb, messages, threadShares, threads } from "../../../infra/db/index.ts";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 
 export type {
   ThreadShareMode,
@@ -184,12 +185,76 @@ export async function markThreadShareAccessed(
     .where(eq(threadShares.id, shareId));
 }
 
-export async function verifyThreadShareAccess(params: {
+type SharedMessageRow = {
+  id: string;
+  role: string;
+  content: string;
+  sequence: number;
+  createdAt: string;
+};
+
+function sanitizeSharedMessages(messages: SharedMessageRow[]) {
+  // Safety by default: do not expose system/tool messages in unauthenticated share views.
+  return messages
+    .filter((m): m is SharedMessageRow & { role: "user" | "assistant" } =>
+      m.role === "user" || m.role === "assistant"
+    )
+    .map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      sequence: m.sequence,
+      created_at: m.createdAt,
+    }));
+}
+
+async function buildSharedThreadPayload(
+  d1: SqlDatabaseBinding,
+  threadId: string,
+  token: string,
+) {
+  const db = getDb(d1);
+
+  const thread = await db.select({
+    id: threads.id,
+    title: threads.title,
+    status: threads.status,
+    createdAt: threads.createdAt,
+    updatedAt: threads.updatedAt,
+  }).from(threads).where(eq(threads.id, threadId)).get();
+
+  if (!thread || thread.status === "deleted") {
+    return null;
+  }
+
+  const messageRows = await db.select({
+    id: messages.id,
+    role: messages.role,
+    content: messages.content,
+    sequence: messages.sequence,
+    createdAt: messages.createdAt,
+  }).from(messages).where(eq(messages.threadId, threadId)).orderBy(
+    asc(messages.sequence),
+  ).all();
+
+  return {
+    token,
+    thread: {
+      id: thread.id,
+      title: thread.title,
+      created_at: thread.createdAt,
+      updated_at: thread.updatedAt,
+    },
+    messages: sanitizeSharedMessages(messageRows),
+  };
+}
+
+export async function readPublicThreadShare(params: {
   db: SqlDatabaseBinding;
   token: string;
   password?: string | null;
 }): Promise<
-  { share: ThreadShareRecord; threadId: string; spaceId: string } | {
+  PublicThreadShareResponse | {
     error: "not_found" | "password_required" | "forbidden";
   }
 > {
@@ -211,9 +276,15 @@ export async function verifyThreadShareAccess(params: {
 
   await markThreadShareAccessed(db, share.id);
 
+  const payload = await buildSharedThreadPayload(db, share.thread_id, token);
+  if (!payload) return { error: "not_found" };
+
   return {
-    share,
-    threadId: share.thread_id,
-    spaceId: share.space_id,
+    share: {
+      mode: share.mode,
+      expires_at: share.expires_at,
+      created_at: share.created_at,
+    },
+    ...payload,
   };
 }
