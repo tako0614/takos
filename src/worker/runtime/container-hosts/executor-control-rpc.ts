@@ -6,12 +6,8 @@
  */
 
 import { getDb } from "../../infra/db/index.ts";
-import {
-  runEvents,
-  runs,
-  threads,
-} from "../../infra/db/schema.ts";
-import { and, eq } from "drizzle-orm";
+import { runs, threads } from "../../infra/db/schema.ts";
+import { eq } from "drizzle-orm";
 import { logError, logWarn } from "../../shared/utils/logger.ts";
 import { type TtlMs, ttlMs } from "@takos/worker-platform-utils/ttl";
 import { persistMessage } from "../../application/services/agent/message-persistence.ts";
@@ -22,6 +18,7 @@ import {
   buildRunNotifierEmitRequest,
   getRunNotifierStub,
 } from "../../application/services/run-notifier/index.ts";
+import { createRunEventPersistence } from "../../application/services/runs/run-event-persistence.ts";
 import {
   controlTerminalEventKey,
   readControlTerminalReplay,
@@ -459,39 +456,21 @@ export async function handleRunEvent(
 
   try {
     if (!offloadEnabled) {
-      const db = getDb(env.DB);
-      const existing = await db
-        .select({ id: runEvents.id })
-        .from(runEvents)
-        .where(
-          and(eq(runEvents.runId, runId), eq(runEvents.eventKey, dedupKey)),
-        )
-        .get();
+      const persistence = createRunEventPersistence(env.DB, runId, dedupKey);
+      const existing = await persistence.find();
       if (existing) {
         sqlEventId = existing.id;
         duplicate = true;
       } else {
         try {
-          const persisted = await db
-            .insert(runEvents)
-            .values({
-              runId,
-              type,
-              eventKey: dedupKey,
-              data: serializedData,
-              createdAt: now,
-            })
-            .returning({ id: runEvents.id })
-            .get();
+          const persisted = await persistence.insert({
+            type,
+            data: serializedData,
+            createdAt: now,
+          });
           sqlEventId = persisted?.id ?? null;
         } catch (insertError) {
-          const raced = await db
-            .select({ id: runEvents.id })
-            .from(runEvents)
-            .where(
-              and(eq(runEvents.runId, runId), eq(runEvents.eventKey, dedupKey)),
-            )
-            .get();
+          const raced = await persistence.find();
           if (!raced) throw insertError;
           sqlEventId = raced.id;
           duplicate = true;
