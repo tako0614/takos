@@ -5,7 +5,7 @@ import type {
   CapabilityNamespace,
 } from "../../tools/capability-types.ts";
 import { getSpaceLocale } from "../identity/locale.ts";
-import { listEnabledCustomSkillContext } from "../source/skills.ts";
+import { listEnabledCustomSkillContext } from "../skills/index.ts";
 import {
   listLocalizedManagedSkills,
   type LocalizedManagedSkill,

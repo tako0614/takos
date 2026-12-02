@@ -8,22 +8,22 @@ import {
   normalizeCustomSkillMetadata,
   resolveSkillLocale,
   validateCustomSkillMetadata,
-} from "../skills/managed-skills.ts";
+} from "./managed-skills.ts";
 import {
   applySkillAvailability,
   toSkillCatalogEntry,
-} from "../skills/skill-availability.ts";
+} from "./skill-availability.ts";
 import {
   cloneExecutionContract,
   type CustomSkillMetadata,
   type SkillCatalogEntry,
   type SkillContext,
   type SkillLocale,
-} from "../skills/skill-contracts.ts";
+} from "./skill-contracts.ts";
 import {
   hasSkillTemplate,
   listSkillTemplates,
-} from "../skills/skill-templates.ts";
+} from "./skill-templates.ts";
 import { listMcpServers } from "../platform/mcp.ts";
 
 export class SkillMetadataValidationError extends Error {

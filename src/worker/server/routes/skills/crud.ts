@@ -21,7 +21,7 @@ import {
   updateSkillByName,
   updateSkillEnabled,
   updateSkillEnabledByName,
-} from "../../../application/services/source/skills.ts";
+} from "../../../application/services/skills/index.ts";
 import { getSkillIdParam, type SkillsContext, type SkillsRouter } from "./context.ts";
 
 const createSkillSchema = z.object({

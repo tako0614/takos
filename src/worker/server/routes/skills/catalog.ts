@@ -3,7 +3,7 @@ import {
   getManagedSkillCatalogEntry,
   listManagedSkillsCatalog,
   listSkillContext,
-} from "../../../application/services/source/skills.ts";
+} from "../../../application/services/skills/index.ts";
 import {
   getSkillIdParam,
   type SkillsContext,

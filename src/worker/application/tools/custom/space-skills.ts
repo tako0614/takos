@@ -13,7 +13,7 @@ import {
   listSkills,
   updateSkill,
   updateSkillEnabled,
-} from "../../services/source/skills.ts";
+} from "../../services/skills/index.ts";
 import { normalizeSkillOutputMode } from "../../services/skills/skill-contracts.ts";
 
 const SKILL_OUTPUT_MODE_SCHEMA_ENUM = [
