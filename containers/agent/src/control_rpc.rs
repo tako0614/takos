@@ -246,8 +246,8 @@ pub struct RpcToolResult {
 }
 
 #[derive(Debug, Deserialize)]
-struct EngineCheckpointLoadResponse {
-    checkpoint: Option<LoopState>,
+pub(crate) struct EngineCheckpointLoadResponse {
+    pub(crate) checkpoint: Option<LoopState>,
     usage: UsageSnapshot,
     #[serde(default, rename = "fatalError")]
     fatal_error: Option<String>,
@@ -453,20 +453,27 @@ impl ControlRpcClient {
         Ok(())
     }
 
+    /// Retains the mock-LLM library's tuple API.
+    #[cfg(any(test, feature = "mock-llm"))]
     pub async fn load_engine_checkpoint(
         &self,
     ) -> AppResult<(Option<LoopState>, UsageSnapshot, Option<String>)> {
-        let response: EngineCheckpointLoadResponse = self
-            .post_control_json_with_retry(
-                "engine-checkpoint-load",
-                json!({
-                    "runId": self.run_id,
-                    "leaseVersion": self.lease_version,
-                    "checkpointProtocolVersion": self.checkpoint_protocol_version,
-                }),
-            )
-            .await?;
+        let response = self.load_engine_checkpoint_response().await?;
         Ok((response.checkpoint, response.usage, response.fatal_error))
+    }
+
+    pub(crate) async fn load_engine_checkpoint_response(
+        &self,
+    ) -> AppResult<EngineCheckpointLoadResponse> {
+        self.post_control_json_with_retry(
+            "engine-checkpoint-load",
+            json!({
+                "runId": self.run_id,
+                "leaseVersion": self.lease_version,
+                "checkpointProtocolVersion": self.checkpoint_protocol_version,
+            }),
+        )
+        .await
     }
 
     async fn post_control_json_with_retry<T: DeserializeOwned>(

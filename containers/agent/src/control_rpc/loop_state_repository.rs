@@ -32,10 +32,10 @@ impl ControlRpcLoopStateRepository {
     }
 
     pub async fn load_current(&self) -> AppResult<Option<LoopState>> {
-        let (checkpoint, usage, fatal_error) = self.client.load_engine_checkpoint().await?;
-        self.usage_tracker.restore(usage);
-        self.fatal_state.restore_checkpoint(fatal_error);
-        Ok(checkpoint)
+        let response = self.client.load_engine_checkpoint_response().await?;
+        self.usage_tracker.restore(response.usage);
+        self.fatal_state.restore_checkpoint(response.fatal_error);
+        Ok(response.checkpoint)
     }
 }
 

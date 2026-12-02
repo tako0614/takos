@@ -355,8 +355,12 @@ pub(super) async fn execute_run(
 async fn read_checkpoint_turn_messages(
     client: &ControlRpcClient,
 ) -> Option<Vec<ConversationMessage>> {
-    let (checkpoint, _, _) = client.load_engine_checkpoint().await.ok()?;
-    let (state, _, _) = ExecutionState::from_checkpoint(checkpoint?).ok()?;
+    let checkpoint = client
+        .load_engine_checkpoint_response()
+        .await
+        .ok()?
+        .checkpoint?;
+    let (state, _, _) = ExecutionState::from_checkpoint(checkpoint).ok()?;
     Some(state.turn_messages)
 }
 
