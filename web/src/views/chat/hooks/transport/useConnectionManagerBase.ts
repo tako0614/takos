@@ -80,7 +80,6 @@ export interface ConnectionManagerOptions extends RunEventHandlerOptions {
 }
 
 export interface ConnectionManagerResult {
-  wsRef: MutableRefObject<WebSocket | null>;
   rootRunIdRef: MutableRefObject<string | null>;
   startWebSocket: (runId: string) => void;
   closeWebSocket: () => void;
@@ -297,12 +296,10 @@ export function handleTransportClose(
  * - `onClose()` checks run status and reconnects with backoff.
  * - `onOpen()` resets reconnect counter and starts message polling.
  * - `runId` and `lastEventId` are needed for URL construction.
- * - `wsRef` is exposed for interface compatibility (WS manager sets it).
  */
 export interface TransportSetupContext {
   runId: string;
   lastEventId: number;
-  wsRef: MutableRefObject<WebSocket | null>;
   /** Call when a message arrives from the transport. Handles dedup + dispatch. */
   onMessage: (rawData: string) => void;
   /**
@@ -353,7 +350,6 @@ export function useConnectionManagerBase(
     handleRunEventRef,
   } = processor;
 
-  const wsRef: MutableRefObject<WebSocket | null> = { current: null };
   const rootRunIdRef: MutableRefObject<string | null> = { current: null };
   const reconnectAttemptsRef: MutableRefObject<number> = { current: 0 };
   const runStatusWatchdogRef: MutableRefObject<
@@ -455,7 +451,6 @@ export function useConnectionManagerBase(
     setupTransport({
       runId,
       lastEventId: lastEventIdRef.current,
-      wsRef,
       onMessage,
       onClose,
       onOpen,
@@ -468,7 +463,6 @@ export function useConnectionManagerBase(
   };
 
   return {
-    wsRef,
     rootRunIdRef,
     startWebSocket,
     closeWebSocket,

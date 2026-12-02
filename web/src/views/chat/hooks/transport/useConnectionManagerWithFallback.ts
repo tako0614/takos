@@ -1,8 +1,8 @@
 import { bindRunEventHandler } from "./runEventHandlers.ts";
 import type {
-  UseWsConnectionManagerOptions,
-  UseWsConnectionManagerResult,
-} from "./useWsConnectionManager.ts";
+  ConnectionManagerOptions,
+  ConnectionManagerResult,
+} from "./useConnectionManagerBase.ts";
 import { useWsConnectionManager } from "./useWsConnectionManager.ts";
 import { useSseConnectionManager } from "./useSseConnectionManager.ts";
 
@@ -22,9 +22,7 @@ type Transport = "ws" | "sse";
  * when WS is unavailable (e.g., behind HTTP-only proxies, k8s ingress
  * controllers that strip Upgrade headers, etc.).
  *
- * The returned interface is identical to UseWsConnectionManagerResult,
- * so consumers (useWebSocketConnection) don't need to know which
- * transport is active.
+ * The returned interface exposes the same connection lifecycle for both transports.
  *
  * Fallback logic:
  * 1. First call to startWebSocket subscribes to the WS manager's explicit
@@ -41,8 +39,8 @@ type Transport = "ws" | "sse";
  * not depend on the WS manager's internal handler-assignment timing.
  */
 export function useConnectionManagerWithFallback(
-  options: UseWsConnectionManagerOptions,
-): UseWsConnectionManagerResult {
+  options: ConnectionManagerOptions,
+): ConnectionManagerResult {
   const activeTransportRef: MutableRefObject<Transport> = { current: "ws" };
   const fallbackAttemptedRef: MutableRefObject<boolean> = { current: false };
 
@@ -166,17 +164,9 @@ export function useConnectionManagerWithFallback(
   };
 
   return {
-    // Return the wsRef from the active transport (WS manager's ref if WS,
-    // SSE manager's ref — always null — if SSE). Consumers rarely use this
-    // directly, but it maintains interface compatibility.
-    wsRef: wsConnection.wsRef,
     rootRunIdRef,
     startWebSocket,
     closeWebSocket,
     startWebSocketRef,
-    // Forward the WS manager's transport-failure hooks for interface
-    // compatibility; this wrapper drives them internally.
-    onTransportOpenRef: wsConnection.onTransportOpenRef,
-    onTransportErrorRef: wsConnection.onTransportErrorRef,
   };
 }
