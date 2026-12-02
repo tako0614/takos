@@ -6,18 +6,15 @@ import {
 } from "../route-auth.ts";
 import { zValidator } from "../zod-validator.ts";
 import {
-  escapeSqlLike,
   FILE_URL_EXPIRY_SECONDS,
+  getStorageDownloadMetadata,
   getStorageItem,
   getStorageItemByPath,
-  MAX_ZIP_ENTRIES,
+  listStorageFilesForArchive,
   readFileContent,
   writeFileContent,
 } from "../../../application/services/space-storage/index.ts";
 import { createZipStream } from "../../../shared/utils/zip-stream.ts";
-import { getDb } from "../../../infra/db/index.ts";
-import { and, asc, eq, sql } from "drizzle-orm";
-import { accountStorageFiles } from "../../../infra/db/schema.ts";
 import {
   BadRequestError,
   InternalError,
@@ -131,21 +128,11 @@ const app = new Hono<AuthenticatedRouteEnv>()
         throw new InternalError("Storage not configured");
       }
 
-      const db = getDb(c.env.DB);
-      const fileRecord = await db.select({
-        id: accountStorageFiles.id,
-        name: accountStorageFiles.name,
-        type: accountStorageFiles.type,
-        size: accountStorageFiles.size,
-        r2Key: accountStorageFiles.r2Key,
-        mimeType: accountStorageFiles.mimeType,
-      }).from(accountStorageFiles)
-        .where(
-          and(
-            eq(accountStorageFiles.id, fileId),
-            eq(accountStorageFiles.accountId, access.space.id),
-          ),
-        ).get();
+      const fileRecord = await getStorageDownloadMetadata(
+        c.env.DB,
+        access.space.id,
+        fileId,
+      );
 
       if (!fileRecord) {
         throw new NotFoundError("File");
@@ -265,28 +252,15 @@ const app = new Hono<AuthenticatedRouteEnv>()
         }
       }
 
-      const db = getDb(c.env.DB);
       const normalizedPath = path.startsWith("/")
         ? path.replace(/\/+$/, "") || "/"
         : `/${path.replace(/\/+$/, "")}`;
       const prefix = normalizedPath === "/" ? "/" : `${normalizedPath}/`;
-      const escapedPrefix = escapeSqlLike(prefix);
-
-      const files = await db.select({
-        id: accountStorageFiles.id,
-        path: accountStorageFiles.path,
-        size: accountStorageFiles.size,
-        r2Key: accountStorageFiles.r2Key,
-        updatedAt: accountStorageFiles.updatedAt,
-      }).from(accountStorageFiles).where(
-        and(
-          eq(accountStorageFiles.accountId, access.space.id),
-          eq(accountStorageFiles.type, "file"),
-          sql`${accountStorageFiles.path} LIKE ${
-            escapedPrefix + "%"
-          } ESCAPE '\\'`,
-        ),
-      ).orderBy(asc(accountStorageFiles.path)).limit(MAX_ZIP_ENTRIES).all();
+      const { files, truncated } = await listStorageFilesForArchive(
+        c.env.DB,
+        access.space.id,
+        prefix,
+      );
 
       const entries = files
         .filter((f) => typeof f.r2Key === "string" && f.r2Key)
@@ -320,7 +294,7 @@ const app = new Hono<AuthenticatedRouteEnv>()
       headers.set("Content-Disposition", `attachment; filename="${fileName}"`);
       headers.set("Cache-Control", "no-store");
       headers.set("X-Takos-Zip-Entries", String(entries.length));
-      if (files.length >= MAX_ZIP_ENTRIES) {
+      if (truncated) {
         headers.set("X-Takos-Zip-Truncated", "true");
       }
 

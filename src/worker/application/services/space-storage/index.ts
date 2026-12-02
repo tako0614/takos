@@ -27,9 +27,11 @@ import {
 } from "./space-storage-content.ts";
 import {
   findStorageFileR2KeyById,
+  getStorageDownloadMetadata,
   getStorageItem,
   getStorageItemByPath,
   listStorageFiles,
+  listStorageFilesForArchive,
   type ListStorageFilesResult,
   loadStorageItemResponse,
   requireStorageItemResponse,
@@ -284,9 +286,11 @@ export {
   deleteR2Objects,
   detectTextFromContent,
   escapeSqlLike,
+  getStorageDownloadMetadata,
   getStorageItem,
   getStorageItemByPath,
   listStorageFiles,
+  listStorageFilesForArchive,
   readFileContent,
   uploadPendingFileContent,
   writeFileContent,
