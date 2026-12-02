@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { test } from "bun:test";
 import { assertEquals } from "@takos/test/assert";
+import type { SQL } from "drizzle-orm";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import type { Env } from "../../../shared/types/index.ts";
 import {
   handleAddMessage,
@@ -53,6 +55,7 @@ function makeDb(opts: {
   onBatch?: (statements: CapturedStatement[]) => void;
 }): SqlDatabaseBinding {
   let event = opts.event ?? null;
+  let persistedEventKey: unknown;
   const statement = (
     queryText: string,
     boundValues: unknown[] = [],
@@ -78,10 +81,18 @@ function makeDb(opts: {
       return {
         from() {
           return {
-            where() {
+            where(predicate?: SQL) {
               return {
                 get: () => {
                   if (fields && Object.keys(fields).join(",") === "id") {
+                    if (persistedEventKey !== undefined) {
+                      const params = predicate
+                        ? new SQLiteSyncDialect().sqlToQuery(predicate).params
+                        : [];
+                      if (!params.includes(persistedEventKey)) {
+                        return Promise.resolve(null);
+                      }
+                    }
                     return Promise.resolve(event);
                   }
                   if (fields && Object.keys(fields).join(",") === "sessionId") {
@@ -165,6 +176,7 @@ function makeDb(opts: {
           opts.run.usage = update.boundValues[valueIndex++];
         }
         event = { id: 1 };
+        persistedEventKey = statements.at(-1)?.boundValues[1];
       }
       return statements.map((_item, index) => ({
         results:
@@ -176,11 +188,16 @@ function makeDb(opts: {
   return db as unknown as SqlDatabaseBinding;
 }
 
-function makeRunNotifier(): Env["RUN_NOTIFIER"] {
+function makeRunNotifier(
+  onEmit?: (request: Request) => Promise<void>,
+): Env["RUN_NOTIFIER"] {
   return {
     idFromName: (name: string) => name,
     get: () => ({
-      fetch: () => Promise.resolve(Response.json({ success: true })),
+      async fetch(request: Request) {
+        await onEmit?.(request);
+        return Response.json({ success: true });
+      },
     }),
   } as unknown as Env["RUN_NOTIFIER"];
 }
@@ -438,6 +455,15 @@ test("handleUpdateRunStatus rejects a terminal write after cancellation", async 
 
 test("terminal status atomically persists event/outbox and exact retry is idempotent", async () => {
   const batches: CapturedStatement[][] = [];
+  const emissions: unknown[] = [];
+  const body = {
+    runId: "run_1",
+    serviceId: "lease_A",
+    leaseVersion: 1,
+    status: "failed",
+    usage: { inputTokens: 5, outputTokens: 5 },
+    error: "agent execution timed out",
+  };
   const env = {
     DB: makeDb({
       run: {
@@ -454,32 +480,22 @@ test("terminal status atomically persists event/outbox and exact retry is idempo
         batches.push(statements);
       },
     }),
-    RUN_NOTIFIER: makeRunNotifier(),
+    RUN_NOTIFIER: makeRunNotifier(async (request) => {
+      emissions.push(await request.json());
+    }),
   } as unknown as Env;
-  const res = await handleUpdateRunStatus(
-    {
-      runId: "run_1",
-      serviceId: "lease_A",
-      leaseVersion: 1,
-      status: "failed",
-      usage: { inputTokens: 5, outputTokens: 5 },
-      error: "agent execution timed out",
-    },
-    env,
-  );
+  const res = await handleUpdateRunStatus(body, env);
   assertEquals(res.status, 200);
-  const replay = await handleUpdateRunStatus(
-    {
-      runId: "run_1",
-      serviceId: "lease_A",
-      leaseVersion: 1,
-      status: "failed",
-      usage: { inputTokens: 5, outputTokens: 5 },
-      error: "agent execution timed out",
-    },
+  assertEquals(await res.json(), { success: true, updated: true });
+  const replay = await handleUpdateRunStatus(body, env);
+  assertEquals(replay.status, 200);
+  assertEquals(await replay.json(), { success: true, updated: true });
+  const conflict = await handleUpdateRunStatus(
+    { ...body, error: "agent stopped" },
     env,
   );
-  assertEquals(replay.status, 200);
+  assertEquals(conflict.status, 409);
+  assertEquals(await conflict.json(), { error: "Lease lost" });
   // The first call owns one atomic batch; replay observes its completion key
   // and only re-flushes the existing outbox.
   assertEquals(batches.length, 1);
@@ -492,16 +508,25 @@ test("terminal status atomically persists event/outbox and exact retry is idempo
   );
   assertEquals(Boolean(event), true);
   assertEquals(event?.boundValues[0], "error");
-  assertEquals(
-    String(event?.boundValues[1]).includes("terminal-status:failed"),
-    true,
-  );
-  const data = JSON.parse(String(event?.boundValues[2])) as Record<
-    string,
-    unknown
-  >;
-  assertEquals(data.status, "failed");
-  assertEquals(data.error, "agent execution timed out");
+  const completionKey = batches[0][0].boundValues[2];
+  const eventKey = `run:run_1:control:${completionKey}:terminal-status:failed`;
+  assertEquals(event?.boundValues[1], eventKey);
+  const data = JSON.parse(String(event?.boundValues[2])) as unknown;
+  const emission = {
+    runId: "run_1",
+    type: "error",
+    data: {
+      status: "failed",
+      run: { id: "run_1", session_id: "session_1" },
+      error: body.error,
+      message: body.error,
+      usage: body.usage,
+    },
+    event_id: 1,
+    dedup_key: eventKey,
+  };
+  assertEquals(data, emission.data);
+  assertEquals(emissions, [emission, emission]);
 });
 
 test("the central dispatch fence rejects a stale lease for every data RPC", async () => {
