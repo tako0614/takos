@@ -272,12 +272,3 @@ async function recordRuntimeUsage(
     }
   }
 }
-
-export async function callRuntime(
-  env: RuntimeEnv,
-  endpoint: string,
-  body: Record<string, unknown>,
-  timeoutMs: number = DEFAULT_TIMEOUT_MS,
-) {
-  return callRuntimeRequest(env, endpoint, { method: "POST", body, timeoutMs });
-}
