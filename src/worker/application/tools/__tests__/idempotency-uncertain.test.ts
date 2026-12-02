@@ -211,10 +211,8 @@ test("a side-effect timeout records an uncertain outcome", async () => {
 test("an explicit engine operation key fences concurrent and replayed side effects", async () => {
   await withOperationsDb(async (db) => {
     let handlerCalls = 0;
-    let releaseFirst!: () => void;
-    const firstMayFinish = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
+    const firstStarted = Promise.withResolvers<void>();
+    const firstMayFinish = Promise.withResolvers<void>();
     const definition: ToolDefinition = {
       name: "publish",
       description: "Publish once",
@@ -232,7 +230,10 @@ test("an explicit engine operation key fences concurrent and replayed side effec
       custom: false,
       handler: async () => {
         handlerCalls += 1;
-        await firstMayFinish;
+        if (handlerCalls === 1) {
+          firstStarted.resolve();
+          await firstMayFinish.promise;
+        }
         return "published";
       },
     };
@@ -261,23 +262,25 @@ test("an explicit engine operation key fences concurrent and replayed side effec
       },
       { idempotencyKey },
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    const concurrentPromise = executor.execute(
-      {
-        id: "call-concurrent",
-        name: definition.name,
-        arguments: { ref: "v2" },
-      },
-      { idempotencyKey },
-    );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(handlerCalls).toBe(1);
-
-    releaseFirst();
-    const firstResult = await first;
-    const concurrent = await concurrentPromise;
-    expect(concurrent.outcome_uncertain).toBe(true);
+    let firstResult: Awaited<typeof first>;
+    try {
+      // Fail if the initial operation returns without entering the handler.
+      expect(await Promise.race([firstStarted.promise, first])).toBeUndefined();
+      const concurrent = await executor.execute(
+        {
+          id: "call-concurrent",
+          name: definition.name,
+          arguments: { ref: "v2" },
+        },
+        { idempotencyKey },
+      );
+      expect(concurrent.error).toContain("already executing");
+      expect(concurrent.outcome_uncertain).toBe(true);
+      expect(handlerCalls).toBe(1);
+    } finally {
+      firstMayFinish.resolve();
+      firstResult = await first;
+    }
     expect(firstResult.output).toBe("published");
 
     const replay = await executor.execute(
