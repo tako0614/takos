@@ -7,7 +7,7 @@ import type {
   RunStatus,
 } from "../../../shared/types/index.ts";
 import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
-import { normalizeModelId } from "../../../application/services/agent/index.ts";
+import { normalizeModelId } from "./model-catalog.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import {
   agentTasks,
@@ -15,7 +15,7 @@ import {
   runs,
   threads,
 } from "../../../infra/db/schema.ts";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -39,7 +39,7 @@ export const DEFAULT_PRIORITY: AgentTaskPriority = "medium";
 // ---------------------------------------------------------------------------
 
 export type AgentTaskRow = SelectOf<typeof agentTasks>;
-
+type TaskReadEnv = Pick<Env, "DB">;
 
 // ---------------------------------------------------------------------------
 // Conversion helpers
@@ -84,7 +84,7 @@ export function toApiTask(row: AgentTaskRow): AgentTaskBase {
 // ---------------------------------------------------------------------------
 
 export async function fetchTask(
-  d1: Env["DB"],
+  d1: TaskReadEnv["DB"],
   taskId: string,
 ): Promise<AgentTaskBase | null> {
   const db = getDb(d1);
@@ -92,6 +92,32 @@ export async function fetchTask(
     eq(agentTasks.id, taskId),
   ).get();
   return result ? toApiTask(result) : null;
+}
+
+export async function listAgentTasks(
+  env: TaskReadEnv,
+  spaceId: string,
+  { status, limit, offset }: {
+    status?: AgentTaskStatus;
+    limit: number;
+    offset: number;
+  },
+): Promise<AgentTask[]> {
+  const db = getDb(env.DB);
+  const conditions = [eq(agentTasks.accountId, spaceId)];
+  if (status) {
+    conditions.push(eq(agentTasks.status, status));
+  }
+  const rows = await db
+    .select()
+    .from(agentTasks)
+    .where(and(...conditions))
+    .orderBy(desc(agentTasks.updatedAt))
+    .limit(limit)
+    .offset(offset)
+    .all();
+
+  return enrichTasks(env, rows.map(toApiTask));
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +157,7 @@ function buildThreadRunFocus(
 }
 
 export async function enrichTasks(
-  env: Env,
+  env: TaskReadEnv,
   tasks: AgentTaskBase[],
 ): Promise<AgentTask[]> {
   if (tasks.length === 0) {
@@ -269,7 +295,7 @@ export async function enrichTasks(
 }
 
 export async function enrichTask(
-  env: Env,
+  env: TaskReadEnv,
   task: AgentTaskBase,
 ): Promise<AgentTask> {
   const [enriched] = await enrichTasks(env, [task]);
