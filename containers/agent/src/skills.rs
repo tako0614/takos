@@ -30,31 +30,31 @@ pub fn build_skill_catalog(
         .map(std::string::String::as_str)
         .collect::<HashSet<_>>();
 
-    let control_skills_include_managed = runtime_context
-        .skills
-        .iter()
-        .any(|skill| skill.source == "managed");
-
-    let (mut skills, managed_source) = if control_skills_include_managed {
-        (runtime_context.skills.clone(), Some("control".to_string()))
-    } else if !runtime_context.managed_skills.is_empty() {
-        let mut combined = runtime_context.managed_skills.clone();
-        merge_unique_skills(&mut combined, runtime_context.custom_skills.clone());
-        (combined, Some("control".to_string()))
+    let general = runtime_context.skills.as_slice();
+    let managed = runtime_context.managed_skills.as_slice();
+    let custom = runtime_context.custom_skills.as_slice();
+    let (primary, secondary, tertiary) = if general.iter().any(|skill| skill.source == "managed") {
+        (general, custom, &[][..])
+    } else if !managed.is_empty() {
+        (managed, custom, general)
     } else {
         // The Worker catalog is the authority. A container-image snapshot must
         // never silently become model-visible when the control response is
         // empty or during a partial rollout.
-        (
-            runtime_context.custom_skills.clone(),
-            Some("control".to_string()),
-        )
+        (custom, general, &[][..])
     };
-    merge_unique_skills(&mut skills, runtime_context.skills.clone());
-    merge_unique_skills(&mut skills, runtime_context.custom_skills.clone());
 
-    let skills = skills
-        .into_iter()
+    // Keep the primary list as supplied. The first entry wins for later lists.
+    let key = |skill: &ActivatedSkill| format!("{}:{}", skill.source, skill.id);
+    let mut seen = primary.iter().map(key).collect::<HashSet<_>>();
+    let supplemental = secondary
+        .iter()
+        .chain(tertiary)
+        .filter(|skill| seen.insert(key(skill)));
+    let skills = primary
+        .iter()
+        .chain(supplemental)
+        .cloned()
         .map(|skill| {
             let (availability, availability_reasons) = evaluate_skill_availability(
                 &skill,
@@ -74,7 +74,7 @@ pub fn build_skill_catalog(
         locale,
         skills,
         resolution_context: runtime_context.resolution_context.clone(),
-        managed_source,
+        managed_source: Some("control".to_string()),
     }
 }
 
@@ -101,20 +101,6 @@ pub fn render_available_skill_context(catalog: &SkillCatalogResponse) -> Option<
             "Active Workspace skills supplied by Takos Worker:\n\n{}",
             sections.join("\n\n")
         ))
-    }
-}
-
-fn merge_unique_skills(target: &mut Vec<ActivatedSkill>, extra: Vec<ActivatedSkill>) {
-    let mut known = target
-        .iter()
-        .map(|skill| format!("{}:{}", skill.source, skill.id))
-        .collect::<HashSet<_>>();
-
-    for skill in extra {
-        let key = format!("{}:{}", skill.source, skill.id);
-        if known.insert(key) {
-            target.push(skill);
-        }
     }
 }
 
@@ -473,6 +459,62 @@ mod tests {
             .iter()
             .any(|skill| skill.id == "custom-plan" && skill.source == "custom"));
         assert_eq!(catalog.managed_source.as_deref(), Some("control"));
+    }
+
+    #[test]
+    fn build_skill_catalog_preserves_worker_source_precedence() {
+        let skill = |source: &str, id: &str, name: &str| {
+            let mut skill = custom_skill(id, name, "test", name, &[], &[], &[], &[]);
+            skill.source = source.to_string();
+            skill
+        };
+        let managed = skill("managed", "shared", "managed");
+        let general = skill("custom", "shared", "general");
+        let custom = skill("custom", "shared", "custom");
+        let duplicate = skill("custom", "shared", "duplicate");
+        let general_only = skill("a:b", "c", "general only");
+        let custom_only = skill("a", "b:c", "custom only");
+        let extra = skill("custom", "extra", "extra");
+        let cases = [
+            (
+                vec![
+                    managed.clone(),
+                    general.clone(),
+                    duplicate.clone(),
+                    general_only.clone(),
+                ],
+                vec![skill("managed", "legacy-only", "ignored")],
+                vec![custom.clone(), custom_only.clone(), extra.clone()],
+                &["managed", "general", "duplicate", "general only", "extra"][..],
+            ),
+            (
+                vec![general.clone(), general_only.clone(), extra.clone()],
+                vec![managed],
+                vec![custom.clone(), duplicate.clone(), custom_only.clone()],
+                &["managed", "custom", "custom only", "extra"][..],
+            ),
+            (
+                vec![general, general_only, extra],
+                vec![],
+                vec![custom, duplicate, custom_only],
+                &["custom", "duplicate", "custom only", "extra"][..],
+            ),
+        ];
+
+        for (skills, managed_skills, custom_skills, expected) in cases {
+            let mut context = runtime_context(&[], json!({}), custom_skills);
+            context.skills = skills;
+            context.managed_skills = managed_skills;
+
+            let catalog = build_skill_catalog(&context, &[]);
+            let names = catalog
+                .skills
+                .iter()
+                .map(|skill| skill.name.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(names, expected);
+            assert_eq!(catalog.managed_source.as_deref(), Some("control"));
+        }
     }
 
     #[test]
