@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::env;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 
 use async_trait::async_trait;
@@ -14,6 +14,7 @@ use takos_agent_engine::{EngineError, Result};
 use tokio_util::sync::CancellationToken;
 
 use crate::control_rpc::{ControlRpcClient, RpcToolResult, ToolDefinition};
+use crate::run_fatal_state::RunFatalState;
 
 pub const UNCERTAIN_SIDE_EFFECT_FATAL_ERROR: &str =
     "side-effect outcome is uncertain; verify remote state before issuing a new operation; automatic replay is blocked";
@@ -31,7 +32,7 @@ pub struct CompositeToolExecutor {
     remote_tools: Arc<Vec<ToolDefinition>>,
     tool_call_sequence: Arc<AtomicU64>,
     cancellation_token: Option<CancellationToken>,
-    fatal_error: Arc<Mutex<Option<String>>>,
+    fatal_state: RunFatalState,
 }
 
 impl CompositeToolExecutor {
@@ -41,7 +42,7 @@ impl CompositeToolExecutor {
             remote_tools: Arc::new(remote_tools),
             tool_call_sequence: Arc::new(AtomicU64::new(1)),
             cancellation_token: None,
-            fatal_error: Arc::new(Mutex::new(None)),
+            fatal_state: RunFatalState::default(),
         }
     }
 
@@ -56,25 +57,12 @@ impl CompositeToolExecutor {
         self.remote_tools.as_ref().clone()
     }
 
-    pub fn fatal_error(&self) -> Option<String> {
-        self.fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    pub fn fatal_error_handle(&self) -> Arc<Mutex<Option<String>>> {
-        self.fatal_error.clone()
+    pub(crate) fn fatal_state(&self) -> &RunFatalState {
+        &self.fatal_state
     }
 
     fn fail_run_for_uncertain_outcome(&self, error: String) {
-        let mut fatal_error = self
-            .fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if fatal_error.is_none() {
-            *fatal_error = Some(error);
-        }
+        self.fatal_state.record_first(error);
     }
 
     async fn execute_call(
@@ -634,7 +622,7 @@ mod tests {
 
         assert!(!token.is_cancelled());
         assert_eq!(
-            executor.fatal_error().as_deref(),
+            executor.fatal_state().snapshot().as_deref(),
             Some("remote outcome unknown")
         );
     }
@@ -691,7 +679,7 @@ mod tests {
 
         assert!(matches!(error, takos_agent_engine::EngineError::Cancelled));
         assert!(!token.is_cancelled());
-        let fatal = executor.fatal_error().expect("fatal reason");
+        let fatal = executor.fatal_state().snapshot().expect("fatal reason");
         assert!(fatal.contains("side-effect outcome is uncertain"));
         assert!(fatal.contains("verify remote state"));
     }

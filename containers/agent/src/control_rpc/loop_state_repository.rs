@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use takos_agent_engine::domain::LoopState;
@@ -7,6 +7,7 @@ use takos_agent_engine::storage::LoopStateRepository;
 use takos_agent_engine::{EngineError, Result as EngineResult};
 
 use super::ControlRpcClient;
+use crate::run_fatal_state::RunFatalState;
 use crate::usage::UsageTracker;
 use crate::AppResult;
 
@@ -14,29 +15,26 @@ use crate::AppResult;
 pub struct ControlRpcLoopStateRepository {
     client: ControlRpcClient,
     usage_tracker: Arc<UsageTracker>,
-    fatal_error: Arc<Mutex<Option<String>>>,
+    fatal_state: RunFatalState,
 }
 
 impl ControlRpcLoopStateRepository {
     pub fn new(
         client: ControlRpcClient,
         usage_tracker: Arc<UsageTracker>,
-        fatal_error: Arc<Mutex<Option<String>>>,
+        fatal_state: RunFatalState,
     ) -> Self {
         Self {
             client,
             usage_tracker,
-            fatal_error,
+            fatal_state,
         }
     }
 
     pub async fn load_current(&self) -> AppResult<Option<LoopState>> {
         let (checkpoint, usage, fatal_error) = self.client.load_engine_checkpoint().await?;
         self.usage_tracker.restore(usage);
-        *self
-            .fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = fatal_error;
+        self.fatal_state.restore_checkpoint(fatal_error);
         Ok(checkpoint)
     }
 }
@@ -45,11 +43,7 @@ impl ControlRpcLoopStateRepository {
 impl LoopStateRepository for ControlRpcLoopStateRepository {
     async fn save_checkpoint(&self, state: LoopState) -> EngineResult<()> {
         let usage = self.usage_tracker.snapshot();
-        let fatal_error = self
-            .fatal_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let fatal_error = self.fatal_state.snapshot();
         // The engine already committed a Running checkpoint immediately before
         // invoking this tool node. Once its remote outcome becomes uncertain,
         // leave that safe pointer untouched instead of replacing it with a
