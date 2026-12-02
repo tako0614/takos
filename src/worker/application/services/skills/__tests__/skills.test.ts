@@ -15,7 +15,7 @@ import {
   type SkillRow,
   updateSkill,
   updateSkillEnabled,
-} from "../skills.ts";
+} from "../index.ts";
 
 type QueryKind = "first" | "all" | "run" | "raw";
 

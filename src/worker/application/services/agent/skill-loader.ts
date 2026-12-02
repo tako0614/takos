@@ -17,7 +17,7 @@ import {
   listLocalizedManagedSkills,
   resolveSkillLocale,
 } from "../skills/managed-skills.ts";
-import { listEnabledCustomSkillContext } from "../source/skills.ts";
+import { listEnabledCustomSkillContext } from "../skills/index.ts";
 import { listMcpServers } from "../platform/mcp.ts";
 import { getSpaceLocale } from "../identity/locale.ts";
 import {
