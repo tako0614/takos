@@ -7,9 +7,21 @@ import {
 import { test } from "bun:test";
 
 test("useSseConnectionManager helpers - register named SSE run events", () => {
-  assert(SSE_RUN_EVENT_TYPES.includes("tool_call"));
-  assert(SSE_RUN_EVENT_TYPES.includes("completed"));
-  assert(!SSE_RUN_EVENT_TYPES.includes("message"));
+  assertEquals(SSE_RUN_EVENT_TYPES, [
+    "connected",
+    "replay",
+    "subscribed",
+    "run_status",
+    "started",
+    "thinking",
+    "tool_call",
+    "tool_result",
+    "progress",
+    "completed",
+    "error",
+    "cancelled",
+    "run.failed",
+  ]);
 });
 
 test("useSseConnectionManager helpers - wraps named events with event id", () => {

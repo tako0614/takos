@@ -4,7 +4,7 @@ import {
   type TransportSetupContext,
   useConnectionManagerBase,
 } from "./useConnectionManagerBase.ts";
-import { EVENT_DISPATCH } from "./useWsMessageProcessor.ts";
+import { RUN_EVENT_TYPES } from "./runEventHandlers.ts";
 
 type MutableRefObject<T> = { current: T };
 
@@ -14,7 +14,7 @@ type SseListenerEntry = {
 };
 
 const SSE_MESSAGE_EVENT_TYPE = "message";
-export const SSE_RUN_EVENT_TYPES = Object.keys(EVENT_DISPATCH).filter((
+export const SSE_RUN_EVENT_TYPES = RUN_EVENT_TYPES.filter((
   eventType,
 ) => eventType !== SSE_MESSAGE_EVENT_TYPE);
 

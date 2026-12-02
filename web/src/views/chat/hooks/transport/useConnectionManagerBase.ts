@@ -3,14 +3,15 @@ import type { TranslationKey } from "../../../../store/i18n.ts";
 import { rpc, rpcJson, rpcPath } from "../../../../lib/rpc.ts";
 import { createLatestRequest } from "../../../../lib/createLatestRequest.ts";
 import type { Run } from "../../../../types/index.ts";
-import { parseTimelineEventId } from "../../timeline.ts";
+import {
+  parseTimelineEventId,
+  TERMINAL_RUN_STATUSES,
+} from "../../timeline.ts";
 import {
   ACTIVE_RUN_STATUSES,
-  EVENT_DISPATCH,
-  parseEventData,
-  TERMINAL_RUN_STATUSES,
-  type WebSocketEventPayload,
-} from "./useWsMessageProcessor.ts";
+  bindRunEventHandler,
+  type RunEventHandlerOptions,
+} from "./runEventHandlers.ts";
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -70,54 +71,12 @@ export function redirectToSignIn(): void {
   }
 }
 
-/**
- * Processor-related callbacks and refs provided by the message processor hook.
- * Grouped together to keep the top-level options interface small.
- */
-export interface ConnectionProcessorDeps {
-  setCurrentRun: Setter<Run | null>;
-  setIsLoading: Setter<boolean>;
-  setStreaming: Setter<
-    import("../../chat-types.ts").ChatStreamingState
-  >;
-  resetStreamingState: () => void;
-  appendTimelineEntry: (
-    runId: string,
-    eventType: string,
-    payload: WebSocketEventPayload,
-    eventId?: number,
-    createdAt?: number,
-  ) => void;
-  verifyRunStatus: (
-    runId: string,
-    refreshMessages?: boolean,
-  ) => Promise<boolean | undefined>;
-  upsertRunMeta: (run: Partial<Run> & { id: string }) => void;
-  handleRunCompletedRef: MutableRefObject<
-    (run?: Partial<Run>, sessionId?: string | null) => Promise<void>
-  >;
-  handleWebSocketEventRef: MutableRefObject<
-    (
-      eventType: string,
-      data: unknown,
-      eventId?: number,
-      sourceRunId?: string,
-    ) => void
-  >;
-}
-
-export interface ConnectionManagerOptions {
+export interface ConnectionManagerOptions extends RunEventHandlerOptions {
   requestScope: Accessor<unknown>;
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-  isMountedRef: MutableRefObject<boolean>;
   startMessagePolling: (
     currentRunIdRef: MutableRefObject<string | null>,
   ) => void;
   stopMessagePolling: () => void;
-  setError: (value: string | null) => void;
-  currentRunIdRef: MutableRefObject<string | null>;
-  lastEventIdRef: MutableRefObject<number>;
-  processor: ConnectionProcessorDeps;
 }
 
 export interface ConnectionManagerResult {
@@ -149,7 +108,7 @@ export function processIncomingMessage(
       runId: string,
       refreshMessages?: boolean,
     ) => Promise<boolean | undefined>;
-    handleWebSocketEventRef: MutableRefObject<
+    handleRunEventRef: MutableRefObject<
       (
         eventType: string,
         data: unknown,
@@ -194,7 +153,7 @@ export function processIncomingMessage(
       deps.lastEventIdRef.current = parsedEventId;
     }
 
-    deps.handleWebSocketEventRef.current(
+    deps.handleRunEventRef.current(
       message.type,
       message.data,
       parsedEventId,
@@ -326,93 +285,6 @@ export function handleTransportClose(
   })();
 }
 
-/**
- * Deps needed to build the run-event-dispatch handler. This is the
- * {@link ConnectionProcessorDeps} surface plus the options-level refs/callbacks
- * the handler reads (everything except the per-caller `closeWebSocket`, which is
- * passed separately so each manager can bind its own transport teardown).
- */
-export interface RunEventHandlerDeps extends ConnectionProcessorDeps {
-  isMountedRef: MutableRefObject<boolean>;
-  currentRunIdRef: MutableRefObject<string | null>;
-  lastEventIdRef: MutableRefObject<number>;
-  setError: (value: string | null) => void;
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-}
-
-/**
- * Assign the incoming-event dispatch handler to `deps.handleWebSocketEventRef`.
- *
- * The handler parses the event payload, resolves the run id, upserts run meta,
- * then dispatches to the matching {@link EVENT_DISPATCH} entry with the full
- * handler context. `closeWebSocket` is a parameter rather than part of `deps`
- * so the base manager can bind its own transport teardown while the fallback
- * wrapper binds one that closes both WS and SSE — the one behavioural
- * difference between the two managers.
- */
-export function bindRunEventHandler(
-  deps: RunEventHandlerDeps,
-  closeWebSocket: () => void,
-): void {
-  const {
-    verifyRunStatus,
-    upsertRunMeta,
-    handleWebSocketEventRef,
-    handleRunCompletedRef,
-    setCurrentRun,
-    setStreaming,
-    setIsLoading,
-    resetStreamingState,
-    appendTimelineEntry,
-    isMountedRef,
-    currentRunIdRef,
-    lastEventIdRef,
-    setError,
-    t,
-  } = deps;
-
-  handleWebSocketEventRef.current = (
-    eventType: string,
-    data: unknown,
-    eventId?: number,
-    sourceRunId?: string,
-  ) => {
-    const payload = parseEventData(data);
-    const runId = payload.run?.id || sourceRunId || currentRunIdRef.current ||
-      "";
-    if (!runId) return;
-    const isPrimaryRun = runId === currentRunIdRef.current;
-    if (payload.run?.id) {
-      upsertRunMeta(payload.run as Partial<Run> & { id: string });
-    }
-
-    const handler = EVENT_DISPATCH[eventType];
-    if (handler) {
-      handler({
-        payload,
-        runId,
-        eventId,
-        eventType,
-        isPrimaryRun,
-        verifyRunStatus,
-        isMountedRef,
-        currentRunIdRef,
-        lastEventIdRef,
-        handleWebSocketEventRef,
-        handleRunCompletedRef,
-        setCurrentRun,
-        setStreaming,
-        setIsLoading,
-        setError,
-        closeWebSocket,
-        resetStreamingState,
-        appendTimelineEntry,
-        t,
-      });
-    }
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Transport setup context -- kept minimal.
 // Transports receive pre-bound helpers instead of raw deps.
@@ -476,13 +348,9 @@ export function useConnectionManagerBase(
   const {
     setCurrentRun,
     setIsLoading,
-    setStreaming,
-    resetStreamingState,
-    appendTimelineEntry,
     verifyRunStatus,
-    upsertRunMeta,
     handleRunCompletedRef,
-    handleWebSocketEventRef,
+    handleRunEventRef,
   } = processor;
 
   const wsRef: MutableRefObject<WebSocket | null> = { current: null };
@@ -515,26 +383,7 @@ export function useConnectionManagerBase(
     reconnectAttemptsRef.current = 0;
   };
 
-  // Assign event handler implementations to the refs on every call.
-  bindRunEventHandler(
-    {
-      verifyRunStatus,
-      upsertRunMeta,
-      handleWebSocketEventRef,
-      handleRunCompletedRef,
-      setCurrentRun,
-      setIsLoading,
-      setStreaming,
-      resetStreamingState,
-      appendTimelineEntry,
-      isMountedRef,
-      currentRunIdRef,
-      lastEventIdRef,
-      setError,
-      t,
-    },
-    closeWebSocket,
-  );
+  bindRunEventHandler(options, closeWebSocket);
 
   startWebSocketRef.current = (runId: string) => {
     const previousRunId = currentRunIdRef.current;
@@ -557,7 +406,7 @@ export function useConnectionManagerBase(
         lastEventIdRef,
         currentRunIdRef,
         verifyRunStatus,
-        handleWebSocketEventRef,
+        handleRunEventRef,
       });
     };
 

@@ -1,4 +1,4 @@
-import { bindRunEventHandler } from "./useConnectionManagerBase.ts";
+import { bindRunEventHandler } from "./runEventHandlers.ts";
 import type {
   UseWsConnectionManagerOptions,
   UseWsConnectionManagerResult,
@@ -67,33 +67,13 @@ export function useConnectionManagerWithFallback(
     sseConnection.closeWebSocket();
   };
 
-  // Re-assign handleWebSocketEventRef AFTER both sub-hooks have written to it.
+  // Re-assign handleRunEventRef AFTER both sub-hooks have written to it.
   // This ensures the event handler uses the wrapper's closeWebSocket (which
   // closes both transports) rather than a sub-hook's close function.
   // Without this, the SSE hook's version (which only closes EventSource) would
   // be active even when WS is the transport, leaving WS connections dangling
   // on run.failed events.
-  const {
-    processor,
-    currentRunIdRef,
-    lastEventIdRef,
-    isMountedRef,
-    setError,
-    t,
-  } = options;
-  bindRunEventHandler(
-    {
-      ...processor,
-      isMountedRef,
-      currentRunIdRef,
-      lastEventIdRef,
-      setError,
-      t,
-    },
-    // The wrapper's own closeWebSocket, which closes BOTH transports — this is
-    // the sole reason the fallback wrapper rebinds the handler.
-    closeWebSocket,
-  );
+  bindRunEventHandler(options, closeWebSocket);
 
   const switchToSse = (runId: string): void => {
     activeTransportRef.current = "sse";

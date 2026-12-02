@@ -2,7 +2,7 @@ import type { Run } from "../../types/index.ts";
 import type { TranslationKey } from "../../i18n.ts";
 import type { ChatTimelineEventType } from "./chat-types.ts";
 
-export type WebSocketEventPayload = {
+export type RunEventPayload = {
   run?: Partial<Run>;
   status?: Run["status"];
   session_id?: string | null;
@@ -51,8 +51,6 @@ type RunTerminalStatus = Extract<
   "completed" | "failed" | "cancelled"
 >;
 
-// Single source of truth for terminal run statuses (also consumed by the
-// WS event handlers via the existing timeline → wsEventHandlers import edge).
 export const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
   "completed",
   "failed",
@@ -73,16 +71,16 @@ export function parseTimelineEventId(
   return undefined;
 }
 
-export function parseEventData(data: unknown): WebSocketEventPayload {
+export function parseEventData(data: unknown): RunEventPayload {
   if (typeof data === "string") {
     try {
-      return JSON.parse(data) as WebSocketEventPayload;
+      return JSON.parse(data) as RunEventPayload;
     } catch {
       return { message: data };
     }
   }
   if (typeof data === "object" && data !== null) {
-    return data as WebSocketEventPayload;
+    return data as RunEventPayload;
   }
   return {};
 }
@@ -98,7 +96,7 @@ export function normalizeTimelineEventType(
 
 export function getTerminalRunStatusFromTimelineEvent(
   type: ChatTimelineEventType,
-  payload: WebSocketEventPayload,
+  payload: RunEventPayload,
 ): RunTerminalStatus | null {
   const isTerminalRunStatus = (
     status: unknown,
@@ -148,7 +146,7 @@ export function isRunInRootTree(
 
 export function summarizeEvent(
   type: ChatTimelineEventType,
-  payload: WebSocketEventPayload,
+  payload: RunEventPayload,
   t: (key: TranslationKey, params?: Record<string, string | number>) => string,
 ): { message: string; detail?: string; failed?: boolean } {
   const toolName = payload.tool || payload.name || t("unknown");
