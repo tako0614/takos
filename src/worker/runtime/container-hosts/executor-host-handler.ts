@@ -24,16 +24,19 @@ import {
   withExecutorContainerReceipt,
 } from "./executor-dispatch.ts";
 import {
-  err,
   getExecutorPoolConfig,
+  managedExecutorPoolSlots,
+  parseExecutorTier,
+  poolSlotId,
+  resolveContainerNamespace,
+  resolveExecutorTierCapacity,
+} from "./executor-pool.ts";
+import {
+  err,
   getProxyUsageSnapshot,
   isAgentControlRpcPath,
   isControlRpcPath,
-  parseExecutorTier,
-  poolSlotId,
   recordProxyUsage,
-  resolveContainerNamespace,
-  resolveExecutorTierCapacity,
   unauthorized,
   type Env,
   type ExecutorContainerStub,
@@ -170,16 +173,7 @@ async function readPoolLoad(
 }
 
 async function collectExecutorPoolLoads(env: Env): Promise<ExecutorPoolLoad[]> {
-  const config = getExecutorPoolConfig(env);
-  const targets: Array<{ tier: ExecutorTier; containerId: string }> = [];
-  for (let i = 0; i < config.tier1WarmPoolSize; i++) {
-    targets.push({ tier: 1, containerId: poolSlotId(env, 1, i) });
-  }
-  if (env.EXECUTOR_CONTAINER_TIER3) {
-    for (let i = 0; i < config.tier3PoolSize; i++) {
-      targets.push({ tier: 3, containerId: poolSlotId(env, 3, i) });
-    }
-  }
+  const targets = Array.from(managedExecutorPoolSlots(env));
   return await Promise.all(
     targets.map(
       async ({ tier, containerId }) =>

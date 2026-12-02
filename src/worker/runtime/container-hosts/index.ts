@@ -10,6 +10,13 @@ export * from "./container-runtime.ts";
 export * from "./executor-auth.ts";
 export * from "./executor-control-rpc.ts";
 export * from "./executor-dispatch.ts";
+export {
+  getExecutorPoolConfig,
+  parseExecutorTier,
+  poolSlotId,
+  resolveContainerNamespace,
+  resolveExecutorTierCapacity,
+} from "./executor-pool.ts";
 export * from "./executor-proxy-config.ts";
 export * from "./executor-utils.ts";
 
