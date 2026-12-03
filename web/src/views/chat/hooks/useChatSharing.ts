@@ -7,11 +7,9 @@ import { useToast } from "../../../store/toast.ts";
 
 export type ThreadShare = ThreadShareWithLinks;
 
-export interface UseChatSharingReturn {
+export interface ChatShareState {
   showShareModal: Accessor<boolean>;
   setShowShareModal: (v: boolean) => void;
-  showExportModal: Accessor<boolean>;
-  setShowExportModal: (v: boolean) => void;
   sharesLoading: Accessor<boolean>;
   shares: Accessor<ThreadShare[]>;
   shareMode: Accessor<"public" | "password">;
@@ -25,6 +23,11 @@ export interface UseChatSharingReturn {
   fetchShares: () => Promise<void>;
   createShare: () => Promise<void>;
   revokeShare: (shareId: string) => Promise<void>;
+}
+
+export interface UseChatSharingReturn extends ChatShareState {
+  showExportModal: Accessor<boolean>;
+  setShowExportModal: (v: boolean) => void;
   downloadExport: (format: "markdown" | "json" | "pdf") => Promise<void>;
 }
 

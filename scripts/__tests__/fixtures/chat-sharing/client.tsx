@@ -19,23 +19,7 @@ const [threadId, setThread] = createSignal(host.takosInitialThread);
 let sharing!: UseChatSharingReturn;
 const dispose = render(() => {
   sharing = useChatSharing(threadId);
-  return <ChatShareModal
-    isOpen={sharing.showShareModal()}
-    onClose={() => sharing.setShowShareModal(false)}
-    sharesLoading={sharing.sharesLoading()}
-    shares={sharing.shares()}
-    shareMode={sharing.shareMode()}
-    onShareModeChange={sharing.setShareMode}
-    sharePassword={sharing.sharePassword()}
-    onSharePasswordChange={sharing.setSharePassword}
-    shareExpiresInDays={sharing.shareExpiresInDays()}
-    onShareExpiresInDaysChange={sharing.setShareExpiresInDays}
-    shareError={sharing.shareError()}
-    creatingShare={sharing.creatingShare()}
-    onFetchShares={sharing.fetchShares}
-    onCreateShare={sharing.createShare}
-    onRevokeShare={sharing.revokeShare}
-  />;
+  return <ChatShareModal sharing={sharing} />;
 }, document.getElementById("root")!);
 
 const store = useToast();
