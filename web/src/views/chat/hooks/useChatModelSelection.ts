@@ -4,6 +4,7 @@ import {
   DEFAULT_MODEL_ID,
   FALLBACK_MODELS,
   type ModelSelectOption,
+  toModelSelectOption,
 } from "../../../lib/modelCatalog.ts";
 
 export interface UseChatModelSelectionOptions {
@@ -51,18 +52,7 @@ export function useChatModelSelection({
       }
 
       const models = (raw || [])
-        .map((entry) => {
-          if (typeof entry === "string") {
-            return { id: entry, label: entry };
-          }
-          return {
-            id: entry.id,
-            label: entry.name || entry.id,
-            description: entry.description,
-            source: entry.source,
-            disabled: entry.disabled,
-          };
-        })
+        .map((entry) => toModelSelectOption(entry))
         .filter((entry) => entry.id);
 
       const resolvedModels = models.length > 0 ? models : [...FALLBACK_MODELS];
