@@ -2,6 +2,7 @@ import { type Accessor, createEffect, createSignal } from "solid-js";
 import type { Setter } from "solid-js";
 import type { TranslationKey } from "../../../../store/i18n.ts";
 import { rpcJson } from "../../../../lib/rpc.ts";
+import type { ThreadTimelineResponse } from "takos-api-contract/shared/types";
 import type { Message } from "../../../../types/index.ts";
 
 const ACTIVE_RUN_MESSAGE_POLL_INTERVAL_MS = 5_000;
@@ -93,7 +94,7 @@ export function useMessagePolling({
         },
       );
       responseStatus = res.status;
-      const data = await rpcJson<{ messages: Message[] }>(res, {
+      const data = await rpcJson<ThreadTimelineResponse>(res, {
         isCurrent: () => isCurrent() && options.isEffectCurrent?.() !== false,
       });
 

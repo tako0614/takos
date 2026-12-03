@@ -3,9 +3,25 @@ import type { Run, RunStatus } from "./run-types.ts";
 import type { AgentTaskPriority, AgentTaskStatus } from "./agent-task-types.ts";
 import type { Message } from "./thread-types.ts";
 
-export interface ThreadHistoryQuery {
+export interface ThreadTimelineQuery {
   limit?: string;
   offset?: string;
+}
+
+export interface ThreadTimelineResponse {
+  messages: Message[];
+  total: number;
+  limit: number;
+  offset: number;
+  activeRun: Run | null;
+  pendingSessionDiff: {
+    sessionId: string;
+    sessionStatus: string;
+    git_mode: boolean;
+  } | null;
+}
+
+export interface ThreadHistoryQuery extends ThreadTimelineQuery {
   include_messages?: string;
   root_run_id?: string;
 }
@@ -63,18 +79,8 @@ export interface ThreadHistoryTaskContext {
   priority: AgentTaskPriority;
 }
 
-export interface ThreadHistoryResponse {
-  messages: Message[];
-  total: number;
-  limit: number;
-  offset: number;
+export interface ThreadHistoryResponse extends ThreadTimelineResponse {
   runs: ThreadHistoryRunNode[];
   focus: ThreadHistoryFocus;
-  activeRun: Run | null;
-  pendingSessionDiff: {
-    sessionId: string;
-    sessionStatus: string;
-    git_mode: boolean;
-  } | null;
   taskContext: ThreadHistoryTaskContext | null;
 }

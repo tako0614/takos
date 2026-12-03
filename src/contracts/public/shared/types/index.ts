@@ -43,6 +43,8 @@ export type {
   ThreadHistoryResponse,
   ThreadHistoryRunNode,
   ThreadHistoryTaskContext,
+  ThreadTimelineQuery,
+  ThreadTimelineResponse,
 } from "../thread-history-types.ts";
 
 export type {
