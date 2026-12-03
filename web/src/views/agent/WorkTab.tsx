@@ -10,12 +10,11 @@ import { DEFAULT_MODEL_ID, FALLBACK_MODELS } from "../../lib/modelCatalog.ts";
 import { SkeletonList } from "../../components/Skeleton.tsx";
 import type {
   AgentTask,
-  AgentTaskPriority,
   AgentTaskStatus,
   Run,
   Thread,
 } from "../../types/index.ts";
-import { TaskForm } from "./work/TaskForm.tsx";
+import { TaskForm, type TaskFormState } from "./work/TaskForm.tsx";
 import { TaskCard } from "./work/TaskCard.tsx";
 import { TaskFilters } from "./work/TaskFilters.tsx";
 import {
@@ -28,16 +27,6 @@ import {
   ensureModelOption,
   getModelsForModelBackend,
 } from "./work/task-work-utils.ts";
-
-interface TaskFormState {
-  title: string;
-  description: string;
-  status: EditableAgentTaskStatus;
-  priority: AgentTaskPriority;
-  agentType: string;
-  model: string;
-  dueAt: string;
-}
 
 const INITIAL_FORM_STATE: TaskFormState = {
   title: "",
@@ -450,20 +439,8 @@ export function WorkTab(props: { spaceId: string }) {
           <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 p-4 md:p-5">
             <TaskForm
               editingTask={editingTask()}
-              title={form().title}
-              setTitle={(v) => updateForm("title", v)}
-              description={form().description}
-              setDescription={(v) => updateForm("description", v)}
-              status={form().status}
-              setStatus={(v) => updateForm("status", v)}
-              priority={form().priority}
-              setPriority={(v) => updateForm("priority", v)}
-              agentType={form().agentType}
-              setAgentType={(v) => updateForm("agentType", v)}
-              model={form().model}
-              setModel={(v) => updateForm("model", v)}
-              dueAt={form().dueAt}
-              setDueAt={(v) => updateForm("dueAt", v)}
+              form={form()}
+              updateForm={updateForm}
               availableModels={availableModels()}
               saving={saving()}
               error={error()}
