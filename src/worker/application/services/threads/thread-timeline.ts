@@ -1,6 +1,7 @@
 import { getDb, sessions } from "../../../infra/db/index.ts";
 import { eq } from "drizzle-orm";
 import type { Env } from "../../../shared/types/index.ts";
+import type { ThreadTimelineResponse } from "../../../shared/types/thread-history.ts";
 import { isValidOpaqueId } from "../../../shared/utils/db-guards.ts";
 import { listThreadMessages } from "./thread-service.ts";
 import { logError } from "../../../shared/utils/logger.ts";
@@ -17,7 +18,7 @@ export async function getThreadTimeline(
   threadId: string,
   limit: number,
   offset: number,
-) {
+): Promise<ThreadTimelineResponse> {
   const { messages, total, runs } = await threadTimelineDeps.listThreadMessages(
     env,
     env.DB,
@@ -29,11 +30,7 @@ export async function getThreadTimeline(
     ["queued", "running"].includes(run.status)
   );
 
-  let pendingSessionDiff: {
-    sessionId: string;
-    sessionStatus: string;
-    git_mode: boolean;
-  } | null = null;
+  let pendingSessionDiff: ThreadTimelineResponse["pendingSessionDiff"] = null;
   if (!activeRun) {
     const completedRunWithSession = runs.find((run) =>
       run.status === "completed" && run.session_id

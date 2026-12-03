@@ -11,6 +11,8 @@ import type { ThreadShareRecord } from "./shared/thread-share-types.ts";
 import type {
   ThreadHistoryQuery,
   ThreadHistoryResponse,
+  ThreadTimelineQuery,
+  ThreadTimelineResponse,
 } from "./shared/thread-history-types.ts";
 
 export type { ThreadShareRecord } from "./shared/thread-share-types.ts";
@@ -448,6 +450,12 @@ type KnownApiRouteSchema = {
         password_required: boolean;
       },
       201
+    >;
+  };
+  "/threads/:id/messages": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"id"> & { query?: ThreadTimelineQuery },
+      ThreadTimelineResponse
     >;
   };
   "/threads/:id/history": {

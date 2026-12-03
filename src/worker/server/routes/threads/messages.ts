@@ -5,7 +5,10 @@ import {
   InternalError,
 } from "@takos/worker-platform-utils/errors";
 import type { Env } from "../../../shared/types/index.ts";
-import type { ThreadHistoryQuery } from "../../../shared/types/thread-history.ts";
+import type {
+  ThreadHistoryQuery,
+  ThreadTimelineQuery,
+} from "../../../shared/types/thread-history.ts";
 import type { BaseVariables } from "../route-auth.ts";
 import { parsePagination } from "../../../shared/utils/index.ts";
 import { logError } from "../../../shared/utils/logger.ts";
@@ -37,6 +40,9 @@ type SameType<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends
     (<Value>() => Value extends Right ? 1 : 2) ? true : false;
 type Assert<Value extends true> = Value;
+type _TimelineQuerySchemaMatchesContract = Assert<
+  SameType<z.output<typeof timelineQuerySchema>, ThreadTimelineQuery>
+>;
 type _HistoryQuerySchemaMatchesContract = Assert<
   SameType<z.output<typeof historyQuerySchema>, ThreadHistoryQuery>
 >;
@@ -55,7 +61,7 @@ const createMessageSchema = z.object({
 });
 
 export function registerThreadMessageRoutes(app: ThreadsRouter) {
-  app.get(
+  return app.get(
     "/threads/:id/messages",
     zValidator("query", timelineQuerySchema),
     async (c) => {
@@ -83,9 +89,7 @@ export function registerThreadMessageRoutes(app: ThreadsRouter) {
         ),
       );
     },
-  );
-
-  app.get(
+  ).get(
     "/threads/:id/history",
     zValidator("query", historyQuerySchema),
     async (c) => {
@@ -118,9 +122,7 @@ export function registerThreadMessageRoutes(app: ThreadsRouter) {
         }),
       );
     },
-  );
-
-  app.get(
+  ).get(
     "/threads/:id/messages/search",
     zValidator("query", messageSearchQuerySchema),
     async (c) => {
@@ -155,9 +157,7 @@ export function registerThreadMessageRoutes(app: ThreadsRouter) {
         }),
       );
     },
-  );
-
-  app.post(
+  ).post(
     "/threads/:id/messages",
     zValidator("json", createMessageSchema),
     async (c) => {

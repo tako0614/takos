@@ -17,10 +17,7 @@ import {
 import type { Space, Thread } from "../../types/index.ts";
 import { WelcomeView } from "../app/space/WelcomeView.tsx";
 import { createChatPageActions } from "./chat-page-actions.ts";
-import {
-  type MessageSequenceLookupPage,
-  resolveMessageSequenceById,
-} from "./message-sequence-resolver.ts";
+import { resolveMessageSequenceById } from "./message-sequence-resolver.ts";
 
 interface ChatPageProps {
   spaces: Space[];
@@ -172,14 +169,14 @@ export function ChatPage(props: ChatPageProps) {
         messageId: currentMessageId,
         fetchPage: async (offset, limit) => {
           if (cancelled) throw new Error("Message lookup retired");
-          const res = await rpc.threads[":id"].messages.$get({
+          const res = await exactRpc.threads[":id"].messages.$get({
             param: { id: currentThreadId },
             query: {
               limit: String(limit),
               offset: String(offset),
             },
           });
-          return await rpcJson<MessageSequenceLookupPage>(res, {
+          return await rpcJson(res, {
             isCurrent: () => !cancelled,
           });
         },
