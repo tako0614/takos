@@ -15,15 +15,13 @@ import type {
   ChatStreamingState,
   ChatTimelineEntry,
 } from "../../chat-types.ts";
+import { isActiveRunStatus, isTerminalRunStatus } from "../../run-status.ts";
 import {
   normalizeTimelineEventType,
   parseEventData,
   summarizeEvent,
   type RunEventPayload,
-  TERMINAL_RUN_STATUSES,
 } from "../../timeline.ts";
-
-import { ACTIVE_RUN_STATUSES } from "./runEventHandlers.ts";
 
 type MutableRefObject<T> = { current: T };
 
@@ -386,12 +384,12 @@ export function useWsMessageProcessor({
       const data = await rpcJson<{ run: Run }>(res, { isCurrent: claim.won });
       if (!claim.won()) return undefined;
       if (!data.run || data.run.id !== runId ||
-        !(ACTIVE_RUN_STATUSES.has(data.run.status) || TERMINAL_RUN_STATUSES.has(data.run.status))) return undefined;
+        !(isActiveRunStatus(data.run.status) || isTerminalRunStatus(data.run.status))) return undefined;
       const status = data.run?.status;
       if (data.run) {
         upsertRunMeta(data.run);
       }
-      const isActive = !!status && ACTIVE_RUN_STATUSES.has(status);
+      const isActive = !!status && isActiveRunStatus(status);
 
       if (!isActive) {
         setIsLoading(false);

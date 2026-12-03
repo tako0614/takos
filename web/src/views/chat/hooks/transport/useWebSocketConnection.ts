@@ -16,7 +16,8 @@ import type {
   ChatStreamingState,
   ChatTimelineEntry,
 } from "../../chat-types.ts";
-import { isRunInRootTree, TERMINAL_RUN_STATUSES } from "../../timeline.ts";
+import { isTerminalRunStatus } from "../../run-status.ts";
+import { isRunInRootTree } from "../../timeline.ts";
 import {
   type PendingSessionDiffSummary,
   type SessionDiffState,
@@ -249,7 +250,7 @@ export function useWebSocketConnection({
       const rootRun = treeRuns.find((node) => node.run.id === rootRunId)?.run;
       if (
         rootRun &&
-        TERMINAL_RUN_STATUSES.has(rootRun.status)
+        isTerminalRunStatus(rootRun.status)
       ) {
         processor.handleRunCompletedRef.current(
           rootRun,

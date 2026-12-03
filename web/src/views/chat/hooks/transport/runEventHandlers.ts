@@ -2,36 +2,21 @@ import type { Setter } from "solid-js";
 import type { Run } from "../../../../types/index.ts";
 import type { TranslationKey } from "../../../../store/i18n.ts";
 import type { ChatStreamingState } from "../../chat-types.ts";
+import { isRunStatus, isTerminalRunStatus } from "../../run-status.ts";
 import {
   parseEventData,
   parseTimelineEventId,
   type RunEventPayload,
-  TERMINAL_RUN_STATUSES,
 } from "../../timeline.ts";
 
 type MutableRefObject<T> = { current: T };
-
-const VALID_RUN_STATUSES: ReadonlySet<string> = new Set([
-  "pending",
-  "queued",
-  "running",
-  "completed",
-  "failed",
-  "cancelled",
-]);
-
-export const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
-  "pending",
-  "queued",
-  "running",
-]);
 
 function getRunStatusFromPayload(
   payload: RunEventPayload,
 ): Run["status"] | null {
   const status = payload.status ?? payload.run?.status;
-  if (status && VALID_RUN_STATUSES.has(status)) {
-    return status as Run["status"];
+  if (status && isRunStatus(status)) {
+    return status;
   }
   return null;
 }
@@ -166,7 +151,7 @@ function handleRunStatusEvent(event: RunEvent, ctx: EventHandlerContext): void {
     } else if (runStatus) {
       setCurrentRun((prev) => (prev ? { ...prev, status: runStatus } : prev));
     }
-    if (runStatus && TERMINAL_RUN_STATUSES.has(runStatus)) {
+    if (runStatus && isTerminalRunStatus(runStatus)) {
       handleRunCompletedRef.current(
         payload.run,
         payload.run?.session_id ?? payload.session_id ?? undefined,

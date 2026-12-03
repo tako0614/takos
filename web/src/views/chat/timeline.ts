@@ -1,6 +1,7 @@
 import type { Run } from "../../types/index.ts";
 import type { TranslationKey } from "../../i18n.ts";
 import type { ChatTimelineEventType } from "./chat-types.ts";
+import { isTerminalRunStatus, type RunTerminalStatus } from "./run-status.ts";
 
 export type RunEventPayload = {
   run?: Partial<Run>;
@@ -46,17 +47,6 @@ const TIMELINE_EVENT_TYPES: ReadonlySet<ChatTimelineEventType> = new Set<
   "run.failed",
 ]);
 
-type RunTerminalStatus = Extract<
-  Run["status"],
-  "completed" | "failed" | "cancelled"
->;
-
-export const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
-  "completed",
-  "failed",
-  "cancelled",
-]);
-
 export function parseTimelineEventId(
   event: { id?: number; event_id?: string },
 ): number | undefined {
@@ -98,13 +88,6 @@ export function getTerminalRunStatusFromTimelineEvent(
   type: ChatTimelineEventType,
   payload: RunEventPayload,
 ): RunTerminalStatus | null {
-  const isTerminalRunStatus = (
-    status: unknown,
-  ): status is RunTerminalStatus => (
-    typeof status === "string" &&
-    TERMINAL_RUN_STATUSES.has(status as RunTerminalStatus)
-  );
-
   if (type === "completed") return "completed";
   if (type === "cancelled") return "cancelled";
   if (type === "error" || type === "run.failed") return "failed";

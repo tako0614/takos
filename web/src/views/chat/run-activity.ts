@@ -4,10 +4,10 @@ import type {
   ChatTimelineEntry,
   ChatTimelineEventType,
 } from "./chat-types.ts";
+import { isActiveRunStatus } from "./run-status.ts";
 import {
   getTerminalRunStatusFromTimelineEvent,
   parseEventData,
-  TERMINAL_RUN_STATUSES,
 } from "./timeline.ts";
 
 export interface PersistentRunActivityGroup {
@@ -16,13 +16,6 @@ export interface PersistentRunActivityGroup {
   entries: ChatTimelineEntry[];
   createdAt: number;
 }
-
-const ACTIVE_RUN_STATUSES: ReadonlySet<Run["status"]> = new Set([
-  "pending",
-  "queued",
-  "running",
-]);
-
 
 const PERSISTED_ACTIVITY_TYPES: ReadonlySet<ChatTimelineEventType> = new Set([
   "thinking",
@@ -71,7 +64,7 @@ export function buildActiveRunActivityGroups(
 ): PersistentRunActivityGroup[] {
   return buildRunActivityGroups(entries, runMetaById, {
     includeActive: true,
-  }).filter((group) => ACTIVE_RUN_STATUSES.has(group.status));
+  }).filter((group) => isActiveRunStatus(group.status));
 }
 
 function buildRunActivityGroups(
@@ -97,11 +90,7 @@ function buildRunActivityGroups(
     const derivedTerminalStatus = deriveTerminalStatusFromEntries(runEntries);
     const status = derivedTerminalStatus ?? metaStatus ?? "running";
 
-    if (
-      !options.includeActive &&
-      ACTIVE_RUN_STATUSES.has(status) &&
-      !TERMINAL_RUN_STATUSES.has(status)
-    ) {
+    if (!options.includeActive && isActiveRunStatus(status)) {
       continue;
     }
 
