@@ -1,14 +1,14 @@
-use std::collections::HashSet;
-use std::io;
-
-use serde_json::{json, Value};
+use serde_json::Value;
 use takos_agent_engine::domain::LoopStatus;
-use takos_agent_engine::model::{ConversationMessage, ConversationRole};
+use takos_agent_engine::model::ConversationMessage;
 use takos_agent_engine::SessionResponse;
 use tracing::warn;
 
 use crate::control_rpc::{is_run_authority_lost, ControlRpcClient, UsagePayload};
 use crate::{redaction, AppResult};
+
+mod transcript;
+use transcript::build_terminal_transcript_messages;
 
 /// Marks a failure to confirm the already-selected terminal outcome.
 ///
@@ -133,119 +133,6 @@ fn build_terminal_transcript(
     build_terminal_transcript_messages(&response.turn_messages, final_message, None)
 }
 
-fn build_terminal_transcript_messages(
-    turn_messages: &[ConversationMessage],
-    final_message: Option<String>,
-    incomplete_tool_result: Option<&str>,
-) -> AppResult<Vec<Value>> {
-    let mut transcript = Vec::with_capacity(turn_messages.len() + 1);
-    let mut pending_tool_call_ids = Vec::<String>::new();
-    let mut seen_tool_call_ids = HashSet::<String>::new();
-    for message in turn_messages {
-        let role = match message.role {
-            ConversationRole::Assistant => "assistant",
-            ConversationRole::Tool => "tool",
-            ConversationRole::System | ConversationRole::User => {
-                return Err(io::Error::other(
-                    "engine returned a non-terminal role in turn_messages",
-                )
-                .into());
-            }
-        };
-        if role == "assistant" && !pending_tool_call_ids.is_empty() {
-            return Err(io::Error::other(
-                "engine started a new assistant turn before recording every tool result",
-            )
-            .into());
-        }
-        let tool_calls = message
-            .tool_calls
-            .iter()
-            .map(|call| {
-                let id = call.id.as_deref().ok_or_else(|| {
-                    io::Error::other("engine returned a tool call without a correlation id")
-                })?;
-                if !call.arguments.is_object() {
-                    return Err(io::Error::other(
-                        "engine returned non-object tool call arguments",
-                    ));
-                }
-                if !seen_tool_call_ids.insert(id.to_string()) {
-                    return Err(io::Error::other("engine reused a tool call correlation id"));
-                }
-                pending_tool_call_ids.push(id.to_string());
-                Ok(json!({
-                    "id": id,
-                    "name": call.name,
-                    "arguments": call.arguments,
-                }))
-            })
-            .collect::<Result<Vec<_>, io::Error>>()?;
-        let mut persisted = json!({
-            "role": role,
-            "content": message.content,
-        });
-        if role == "tool" {
-            if !tool_calls.is_empty() {
-                return Err(io::Error::other(
-                    "engine returned tool calls on a tool-result message",
-                )
-                .into());
-            }
-            let tool_call_id = message.tool_call_id.as_deref().ok_or_else(|| {
-                io::Error::other("engine returned a tool result without a correlation id")
-            })?;
-            let Some(index) = pending_tool_call_ids
-                .iter()
-                .position(|pending| pending == tool_call_id)
-            else {
-                return Err(io::Error::other(
-                    "engine returned a tool result for an unknown correlation id",
-                )
-                .into());
-            };
-            pending_tool_call_ids.remove(index);
-            persisted["tool_call_id"] = json!(tool_call_id);
-        } else {
-            if message.tool_call_id.is_some() {
-                return Err(io::Error::other(
-                    "engine returned a tool-result id on an assistant message",
-                )
-                .into());
-            }
-            if !tool_calls.is_empty() {
-                persisted["tool_calls"] = json!(tool_calls);
-            }
-        }
-        transcript.push(persisted);
-    }
-
-    if !pending_tool_call_ids.is_empty() {
-        let Some(content) = incomplete_tool_result else {
-            return Err(io::Error::other(
-                "engine completed with tool calls that have no recorded result",
-            )
-            .into());
-        };
-        transcript.extend(pending_tool_call_ids.into_iter().map(|tool_call_id| {
-            json!({
-                "role": "tool",
-                "content": content,
-                "tool_call_id": tool_call_id,
-            })
-        }));
-    }
-
-    if let Some(content) = final_message {
-        let message = json!({
-            "role": "assistant",
-            "content": content,
-        });
-        transcript.push(message);
-    }
-    Ok(transcript)
-}
-
 fn sanitize_failure_error_message(message: &str) -> String {
     redaction::redact_secret_text(message)
 }
@@ -296,59 +183,7 @@ fn user_visible_failure_message(error: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        build_terminal_transcript_messages, sanitize_failure_error_message,
-        user_visible_failure_message,
-    };
-    use serde_json::json;
-    use takos_agent_engine::model::{ConversationMessage, ConversationRole, ToolCallRequest};
-
-    #[test]
-    fn failed_transcript_closes_a_trailing_incomplete_tool_batch() {
-        let turn_messages = vec![ConversationMessage {
-            role: ConversationRole::Assistant,
-            content: String::new(),
-            tool_call_id: None,
-            tool_calls: vec![ToolCallRequest {
-                id: Some("call-1".to_string()),
-                name: "example_tool".to_string(),
-                arguments: serde_json::json!({}),
-            }],
-        }];
-
-        let transcript = build_terminal_transcript_messages(
-            &turn_messages,
-            Some("The agent run failed.".to_string()),
-            Some("Tool execution failed before a result was recorded."),
-        )
-        .expect("failed run should produce a structurally complete transcript");
-
-        assert_eq!(transcript.len(), 3);
-        assert_eq!(transcript[0]["role"], "assistant");
-        assert_eq!(transcript[1]["role"], "tool");
-        assert_eq!(transcript[1]["tool_call_id"], "call-1");
-        assert_eq!(transcript[2]["role"], "assistant");
-        assert_eq!(transcript[2]["content"], "The agent run failed.");
-    }
-
-    #[test]
-    fn successful_transcript_rejects_an_incomplete_tool_batch() {
-        let turn_messages = vec![ConversationMessage {
-            role: ConversationRole::Assistant,
-            content: String::new(),
-            tool_call_id: None,
-            tool_calls: vec![ToolCallRequest {
-                id: Some("call-1".to_string()),
-                name: "example_tool".to_string(),
-                arguments: serde_json::json!({}),
-            }],
-        }];
-
-        assert!(
-            build_terminal_transcript_messages(&turn_messages, Some("done".to_string()), None,)
-                .is_err()
-        );
-    }
+    use super::{sanitize_failure_error_message, user_visible_failure_message};
 
     #[test]
     fn failure_message_for_invalid_openai_key_is_user_visible_and_sanitized() {
@@ -429,76 +264,6 @@ mod tests {
         assert_eq!(
             message,
             "request failed because of network timeout, http 503",
-        );
-    }
-
-    #[test]
-    fn non_terminal_role_takes_precedence_over_malformed_tool_fields() {
-        for role in [ConversationRole::System, ConversationRole::User] {
-            let message = ConversationMessage {
-                role,
-                content: String::new(),
-                tool_call_id: Some("unknown".to_string()),
-                tool_calls: vec![ToolCallRequest {
-                    id: None,
-                    name: "example_tool".to_string(),
-                    arguments: json!(null),
-                }],
-            };
-
-            let error = build_terminal_transcript_messages(&[message], None, None).unwrap_err();
-
-            assert_eq!(
-                error.to_string(),
-                "engine returned a non-terminal role in turn_messages"
-            );
-        }
-    }
-
-    #[test]
-    fn failed_transcript_preserves_the_order_of_pending_tool_results() {
-        let messages = [
-            ConversationMessage {
-                role: ConversationRole::Assistant,
-                content: String::new(),
-                tool_call_id: None,
-                tool_calls: ["call-z", "call-a", "call-m"]
-                    .into_iter()
-                    .map(|id| ToolCallRequest {
-                        id: Some(id.to_string()),
-                        name: "example_tool".to_string(),
-                        arguments: json!({}),
-                    })
-                    .collect(),
-            },
-            ConversationMessage {
-                role: ConversationRole::Tool,
-                content: "recorded result".to_string(),
-                tool_call_id: Some("call-a".to_string()),
-                tool_calls: Vec::new(),
-            },
-        ];
-
-        let transcript = build_terminal_transcript_messages(
-            &messages,
-            Some("The agent run failed.".to_string()),
-            Some("unrecorded result"),
-        )
-        .unwrap();
-
-        assert_eq!(
-            json!(transcript),
-            json!([
-                {"role": "assistant", "content": "", "tool_calls": [
-                    {"id": "call-z", "name": "example_tool", "arguments": {}},
-                    {"id": "call-a", "name": "example_tool", "arguments": {}},
-                    {"id": "call-m", "name": "example_tool", "arguments": {}}
-                ]},
-                {"role": "tool", "content": "recorded result", "tool_call_id": "call-a"},
-                {"role": "tool", "content": "unrecorded result", "tool_call_id": "call-z"},
-                {"role": "tool", "content": "unrecorded result", "tool_call_id": "call-m"},
-                {"role": "assistant", "content": "The agent run failed."}
-            ]),
         );
     }
 }
