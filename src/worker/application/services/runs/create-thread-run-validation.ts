@@ -3,7 +3,7 @@ import {
   DEFAULT_MODEL_ID,
   normalizeModelId,
   resolveExecutionModel,
-} from "../agent/index.ts";
+} from "../agent/model-catalog.ts";
 import type { AiEnv } from "../../../shared/types/env.ts";
 const MAX_RUN_NESTING_DEPTH = 5;
 import { isValidOpaqueId } from "../../../shared/utils/db-guards.ts";

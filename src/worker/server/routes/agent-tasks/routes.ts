@@ -18,14 +18,13 @@ import { checkSpaceAccess } from "../../../application/services/identity/space-a
 import { getWorkspaceModelSettings } from "../../../application/services/identity/spaces.ts";
 import { createThread } from "../../../application/services/threads/thread-service.ts";
 import { analyzeTask } from "../../../application/services/agent/task-analysis.ts";
-import { readLlmApiKey } from "../../../application/services/agent/llm.ts";
+import { getBackendFromModel, readLlmApiKey } from "../../../application/services/agent/llm.ts";
 import { requireOperatorAiMembership } from "../../../application/services/platform/operator-ai-authorization.ts";
 import {
   DEFAULT_MODEL_ID,
-  filterAgentAllowedToolNames,
-  getBackendFromModel,
   normalizeModelId,
-} from "../../../application/services/agent/index.ts";
+} from "../../../application/services/agent/model-catalog.ts";
+import { filterAgentAllowedToolNames } from "../../../application/tools/tool-policy.ts";
 import { CUSTOM_TOOLS } from "../../../application/tools/custom/index.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { agentTasks, runs, threads } from "../../../infra/db/schema.ts";

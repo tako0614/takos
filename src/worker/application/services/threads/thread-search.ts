@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   queryRelevantThreadMessages,
   THREAD_MESSAGE_VECTOR_KIND,
-} from "../agent/index.ts";
+} from "../agent/thread-context.ts";
 import type { Env, ThreadStatus } from "../../../shared/types/index.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
 import { EMBEDDING_MODEL } from "../../../shared/config/limits.ts";
