@@ -26,7 +26,7 @@ use crate::engine_support::{
 };
 use crate::model::{ControlRpcOpenAiRuntimeCredentialProvider, TakosModelRunner};
 use crate::run_completion::{handle_failure, handle_success};
-use crate::skills::{build_skill_catalog, render_available_skill_context};
+use crate::skills::{available_skills, build_skill_catalog, render_available_skill_context};
 use crate::tool_bridge::CompositeToolExecutor;
 use crate::usage::UsageTracker;
 use crate::AppResult;
@@ -110,11 +110,7 @@ async fn load_run_context(
         .await
         .unwrap_or_default();
     let manual_catalog = build_skill_catalog(&skill_runtime_context, &all_tool_names);
-    let manual_count = manual_catalog
-        .skills
-        .iter()
-        .filter(|skill| skill.availability != "unavailable")
-        .count();
+    let manual_count = available_skills(&manual_catalog).count();
     let user_message = last_user_message(&history, None).ok_or_else(|| {
         io::Error::other("failed to resolve the current user message for this run")
     })?;
