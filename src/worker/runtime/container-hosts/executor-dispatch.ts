@@ -41,6 +41,23 @@ export interface AgentExecutorDispatchResult {
 export const EXECUTOR_CONTAINER_RECEIPT_HEADER =
   "X-Takos-Executor-Container-Id";
 
+export const EXECUTOR_CAPACITY_STATUS = 503;
+export const EXECUTOR_POOL_CAPACITY_ERROR = "No executor capacity available";
+export const EXECUTOR_SLOT_CAPACITY_ERROR = "At capacity";
+
+const executorCapacityResponsePattern = new RegExp(
+  [EXECUTOR_POOL_CAPACITY_ERROR, EXECUTOR_SLOT_CAPACITY_ERROR]
+    .map((message) => message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|"),
+  "iu",
+);
+
+/** Rust and older executor hosts send capacity as text inside the response body. */
+export function isExecutorCapacityResponse(status: number, body: string): boolean {
+  return status === EXECUTOR_CAPACITY_STATUS &&
+    executorCapacityResponsePattern.test(body);
+}
+
 const EXECUTOR_CONTAINER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
 /**

@@ -19,6 +19,8 @@ import {
 import { dispatchControlRpc } from "../executor-proxy-api.ts";
 import {
   type AgentExecutorDispatchPayload,
+  EXECUTOR_CAPACITY_STATUS,
+  EXECUTOR_POOL_CAPACITY_ERROR,
   forwardAgentExecutorDispatch,
   resolveAgentExecutorServiceId,
   withExecutorContainerReceipt,
@@ -348,7 +350,10 @@ export default {
 
       const selected = await selectExecutorPoolSlot(env);
       if (!selected) {
-        return errorJsonResponse("No executor capacity available", 503);
+        return errorJsonResponse(
+          EXECUTOR_POOL_CAPACITY_ERROR,
+          EXECUTOR_CAPACITY_STATUS,
+        );
       }
       const response = await forwardAgentExecutorDispatch(
         selected.stub,

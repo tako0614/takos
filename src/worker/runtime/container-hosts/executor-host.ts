@@ -10,6 +10,8 @@ import {
   type AgentExecutorControlConfig,
   type AgentExecutorDispatchPayload,
   dispatchAgentExecutorStart,
+  EXECUTOR_CAPACITY_STATUS,
+  EXECUTOR_SLOT_CAPACITY_ERROR,
   resolveAgentExecutorServiceId,
 } from "./executor-dispatch.ts";
 import {
@@ -318,9 +320,9 @@ function createExecutorContainerClass(
       if (!reserved.admitted) {
         return {
           ok: false,
-          status: 503,
+          status: EXECUTOR_CAPACITY_STATUS,
           body: JSON.stringify({
-            error: "At capacity",
+            error: EXECUTOR_SLOT_CAPACITY_ERROR,
             tier,
             active: reserved.active,
             capacity: reserved.capacity,

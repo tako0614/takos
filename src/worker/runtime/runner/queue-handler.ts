@@ -35,7 +35,10 @@ import { assertRunExecutionAccess } from "../container-hosts/executor-run-state.
 import { AuthorizationError } from "@takos/worker-platform-utils/errors";
 import { fencePendingOperationsForClaimedRun } from "../../application/tools/idempotency.ts";
 import { dispatchRunNotificationOutbox } from "../../application/services/notifications/run-outbox.ts";
-import { EXECUTOR_CONTAINER_RECEIPT_HEADER } from "../container-hosts/executor-dispatch.ts";
+import {
+  EXECUTOR_CONTAINER_RECEIPT_HEADER,
+  isExecutorCapacityResponse,
+} from "../container-hosts/executor-dispatch.ts";
 
 const EXECUTOR_CONTAINER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
@@ -154,13 +157,6 @@ async function resetClaimedRunForRetry(
         eq(runs.serviceId, serviceId),
       ),
     );
-}
-
-function isExecutorCapacityResponse(status: number, body: string): boolean {
-  return (
-    status === 503 &&
-    /(?:no executor capacity available|at capacity)/iu.test(body)
-  );
 }
 
 async function requeueRunForExecutorCapacity(
