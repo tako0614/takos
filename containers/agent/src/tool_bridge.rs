@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::env;
+use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -15,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::control_rpc::{ControlRpcClient, RpcToolResult, ToolDefinition};
 use crate::run_fatal_state::RunFatalState;
+use crate::AppResult;
 
 pub const UNCERTAIN_SIDE_EFFECT_FATAL_ERROR: &str =
     "side-effect outcome is uncertain; verify remote state before issuing a new operation; automatic replay is blocked";
@@ -175,7 +177,12 @@ impl CompositeToolExecutor {
         tool_arguments: &Value,
         idempotency_key: Option<&str>,
     ) -> Result<ToolCallResult> {
-        let started_at = Instant::now();
+        let result_events = ToolResultEmitter {
+            started_at: Instant::now(),
+            client: &self.client,
+            tool_call_id,
+            tool_name,
+        };
         emit_tool_call_event(&self.client, tool_call_id, tool_name, tool_arguments)
             .await
             .ok();
@@ -199,20 +206,7 @@ impl CompositeToolExecutor {
                 () = token.cancelled() => {
                     let error = "operation cancelled".to_string();
                     let summary = format!("{tool_name} error={error}");
-                    self.client
-                        .emit_run_event(
-                            "tool_result",
-                            tool_result_event(
-                                tool_call_id,
-                                tool_name,
-                                &summary,
-                                "",
-                                Some(&error),
-                                elapsed_millis(started_at),
-                            ),
-                        )
-                        .await
-                        .ok();
+                    result_events.emit(&summary, "", Some(&error)).await.ok();
                     return Err(EngineError::Tool(error));
                 }
                 outcome = execute_future => outcome,
@@ -226,20 +220,7 @@ impl CompositeToolExecutor {
             Err(err) => {
                 let error = err.to_string();
                 let summary = format!("{tool_name} error={error}");
-                self.client
-                    .emit_run_event(
-                        "tool_result",
-                        tool_result_event(
-                            tool_call_id,
-                            tool_name,
-                            &summary,
-                            "",
-                            Some(&error),
-                            elapsed_millis(started_at),
-                        ),
-                    )
-                    .await
-                    .ok();
+                result_events.emit(&summary, "", Some(&error)).await.ok();
                 emit_thinking_event(&self.client, format!("Tool {tool_name} finished"))
                     .await
                     .ok();
@@ -254,36 +235,19 @@ impl CompositeToolExecutor {
             let error = UNCERTAIN_SIDE_EFFECT_FATAL_ERROR.to_string();
             self.fail_run_for_uncertain_outcome(error.clone());
             let summary = format!("{tool_name} error={error}");
-            self.client
-                .emit_run_event(
-                    "tool_result",
-                    tool_result_event(
-                        tool_call_id,
-                        tool_name,
-                        &summary,
-                        &rpc_result.output,
-                        Some(&error),
-                        elapsed_millis(started_at),
-                    ),
-                )
+            result_events
+                .emit(&summary, &rpc_result.output, Some(&error))
                 .await
                 .ok();
             return Err(EngineError::Cancelled);
         }
 
-        let result = rpc_tool_result_to_engine(tool_call_id, tool_name, rpc_result.clone())?;
-        let (output, error) = rpc_tool_result_output_and_error(&rpc_result);
-        self.client
-            .emit_run_event(
-                "tool_result",
-                tool_result_event(
-                    tool_call_id,
-                    &result.name,
-                    &result.summary,
-                    &output,
-                    error.as_deref(),
-                    elapsed_millis(started_at),
-                ),
+        let result = rpc_tool_result_to_engine(tool_call_id, tool_name, &rpc_result)?;
+        result_events
+            .emit(
+                &result.summary,
+                &rpc_result.output,
+                rpc_result.error.as_deref(),
             )
             .await
             .ok();
@@ -298,7 +262,7 @@ impl CompositeToolExecutor {
 fn rpc_tool_result_to_engine(
     tool_call_id: &str,
     name: &str,
-    rpc: RpcToolResult,
+    rpc: &RpcToolResult,
 ) -> Result<ToolCallResult> {
     if rpc.outcome_uncertain {
         return Err(EngineError::Tool(rpc.error.clone().unwrap_or_else(|| {
@@ -310,9 +274,9 @@ fn rpc_tool_result_to_engine(
             "tool result correlation mismatch for {name}"
         )));
     }
-    let output = rpc.output.clone();
-    let error = rpc.error;
-    let content = if let Some(error) = error.clone() {
+    let output = rpc.output.as_str();
+    let error = rpc.error.as_deref();
+    let content = if let Some(error) = error {
         json!({
             "output": output,
             "error": error,
@@ -326,7 +290,7 @@ fn rpc_tool_result_to_engine(
     let summary = if let Some(error) = error {
         format!("{name} error={error}")
     } else {
-        format!("{name} output={}", truncate_summary(&output))
+        format!("{name} output={}", truncate_summary(output))
     };
 
     Ok(ToolCallResult {
@@ -335,10 +299,6 @@ fn rpc_tool_result_to_engine(
         content,
         summary,
     })
-}
-
-fn rpc_tool_result_output_and_error(rpc: &RpcToolResult) -> (String, Option<String>) {
-    (rpc.output.clone(), rpc.error.clone())
 }
 
 fn stable_tool_call_id(sequence: u64, name: &str, arguments: &serde_json::Value) -> String {
@@ -410,6 +370,35 @@ fn tool_result_event(
     })
 }
 
+struct ToolResultEmitter<'a> {
+    started_at: Instant,
+    client: &'a ControlRpcClient,
+    tool_call_id: &'a str,
+    tool_name: &'a str,
+}
+
+impl<'a> ToolResultEmitter<'a> {
+    fn emit(
+        &self,
+        summary: &str,
+        output: &str,
+        error: Option<&str>,
+    ) -> impl Future<Output = AppResult<()>> + 'a {
+        // Sample the clock before returning the existing RPC future.
+        self.client.emit_run_event(
+            "tool_result",
+            tool_result_event(
+                self.tool_call_id,
+                self.tool_name,
+                summary,
+                output,
+                error,
+                elapsed_millis(self.started_at),
+            ),
+        )
+    }
+}
+
 async fn emit_thinking_event(
     client: &ControlRpcClient,
     message: String,
@@ -454,9 +443,8 @@ fn truncate_summary(output: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        is_tool_allowed, rpc_tool_result_output_and_error, rpc_tool_result_to_engine,
-        stable_tool_call_id, tool_result_event, truncate_summary, CompositeToolExecutor,
-        EVENT_PREVIEW_BYTES,
+        is_tool_allowed, rpc_tool_result_to_engine, stable_tool_call_id, tool_result_event,
+        truncate_summary, CompositeToolExecutor, EVENT_PREVIEW_BYTES,
     };
     use crate::control_rpc::{ControlRpcClient, StartPayload, ToolDefinition};
     use serde_json::json;
@@ -735,7 +723,7 @@ mod tests {
         let result = rpc_tool_result_to_engine(
             "call-example-1",
             "example_read",
-            crate::control_rpc::RpcToolResult {
+            &crate::control_rpc::RpcToolResult {
                 tool_call_id: Some("call-example-1".to_string()),
                 output: "ok".to_string(),
                 error: Some("boom".to_string()),
@@ -751,17 +739,18 @@ mod tests {
     }
 
     #[test]
-    fn rpc_tool_result_output_and_error_extracts_both_fields() {
+    fn rpc_tool_result_keeps_exact_content_with_a_trimmed_summary() {
         let rpc = crate::control_rpc::RpcToolResult {
             tool_call_id: Some("call-example-1".to_string()),
-            output: "ok".to_string(),
-            error: Some("boom".to_string()),
+            output: "  result text  ".to_string(),
+            error: None,
             outcome_uncertain: false,
         };
-        let (output, error) = rpc_tool_result_output_and_error(&rpc);
+        let result = rpc_tool_result_to_engine("call-example-1", "example_read", &rpc)
+            .expect("matching tool result correlation");
 
-        assert_eq!(output, "ok");
-        assert_eq!(error.as_deref(), Some("boom"));
+        assert_eq!(result.content, json!({ "output": "  result text  " }));
+        assert_eq!(result.summary, "example_read output=result text");
     }
 
     #[test]
@@ -769,7 +758,7 @@ mod tests {
         let error = rpc_tool_result_to_engine(
             "call-expected",
             "example_read",
-            crate::control_rpc::RpcToolResult {
+            &crate::control_rpc::RpcToolResult {
                 tool_call_id: Some("call-other".to_string()),
                 output: "ok".to_string(),
                 error: None,
@@ -786,7 +775,7 @@ mod tests {
         let error = rpc_tool_result_to_engine(
             "call-uncertain",
             "remote_write",
-            crate::control_rpc::RpcToolResult {
+            &crate::control_rpc::RpcToolResult {
                 tool_call_id: Some("call-uncertain".to_string()),
                 output: String::new(),
                 error: Some("remote outcome unknown".to_string()),
