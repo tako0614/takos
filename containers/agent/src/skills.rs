@@ -78,12 +78,18 @@ pub fn build_skill_catalog(
     }
 }
 
-#[must_use]
-pub fn render_available_skill_context(catalog: &SkillCatalogResponse) -> Option<String> {
-    let sections = catalog
+pub(crate) fn available_skills(
+    catalog: &SkillCatalogResponse,
+) -> impl Iterator<Item = &ActivatedSkill> {
+    catalog
         .skills
         .iter()
         .filter(|skill| skill.availability != "unavailable")
+}
+
+#[must_use]
+pub fn render_available_skill_context(catalog: &SkillCatalogResponse) -> Option<String> {
+    let sections = available_skills(catalog)
         .filter(|skill| !skill.instructions.trim().is_empty())
         .map(|skill| {
             format!(
