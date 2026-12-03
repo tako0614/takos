@@ -564,12 +564,14 @@ impl TakosModelRunner {
             |instruction| format!("{}\n\n{instruction}", input.system_prompt),
         );
 
-        let mut messages = vec![OpenAiRequestMessage::text("system", system_prompt)];
+        let mut messages =
+            Vec::with_capacity(input.conversation_history.len() + input.turn_messages.len() + 2);
+        messages.push(OpenAiRequestMessage::text("system", system_prompt));
         messages.extend(
             input
                 .conversation_history
                 .iter()
-                .filter_map(OpenAiRequestMessage::from_conversation),
+                .map(OpenAiRequestMessage::from_conversation),
         );
         messages.push(OpenAiRequestMessage::text(
             "user",
@@ -579,7 +581,7 @@ impl TakosModelRunner {
             input
                 .turn_messages
                 .iter()
-                .filter_map(OpenAiRequestMessage::from_conversation),
+                .map(OpenAiRequestMessage::from_conversation),
         );
 
         let capabilities = OpenAiModelCapabilities::for_model(&self.model);
@@ -1002,7 +1004,7 @@ struct OpenAiChatCompletionRequest {
 struct OpenAiRequestMessage {
     role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<Value>,
+    content: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     tool_calls: Vec<OpenAiRequestToolCall>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1013,35 +1015,35 @@ impl OpenAiRequestMessage {
     fn text(role: &str, content: String) -> Self {
         Self {
             role: role.to_string(),
-            content: Some(Value::String(content)),
+            content: Some(content),
             tool_calls: Vec::new(),
             tool_call_id: None,
         }
     }
 
-    fn from_conversation(message: &ConversationMessage) -> Option<Self> {
+    fn from_conversation(message: &ConversationMessage) -> Self {
         let role = match message.role {
             ConversationRole::System => "system",
             ConversationRole::User => "user",
             ConversationRole::Assistant => "assistant",
+            ConversationRole::Tool if message.tool_call_id.is_none() => {
+                return Self::text(
+                    "user",
+                    format!("Historical tool result: {}", message.content),
+                );
+            }
             ConversationRole::Tool => "tool",
         };
-        if message.role == ConversationRole::Tool && message.tool_call_id.is_none() {
-            return Some(Self::text(
-                "user",
-                format!("Historical tool result: {}", message.content),
-            ));
-        }
-        Some(Self {
+        Self {
             role: role.to_string(),
-            content: (!message.content.is_empty()).then(|| Value::String(message.content.clone())),
+            content: (!message.content.is_empty()).then(|| message.content.clone()),
             tool_calls: message
                 .tool_calls
                 .iter()
                 .map(OpenAiRequestToolCall::from_engine)
                 .collect(),
             tool_call_id: message.tool_call_id.clone(),
-        })
+        }
     }
 }
 
@@ -1258,8 +1260,8 @@ mod tests {
         assert!(request.tools.is_empty());
         assert_eq!(request.tool_choice, None);
         assert!(matches!(
-            request.messages[0].content.as_ref(),
-            Some(Value::String(value)) if value.contains(TOOL_RECOVERY_INSTRUCTION)
+            request.messages[0].content.as_deref(),
+            Some(value) if value.contains(TOOL_RECOVERY_INSTRUCTION)
         ));
     }
 
@@ -1288,8 +1290,8 @@ mod tests {
         assert!(request.tools.is_empty());
         assert_eq!(request.tool_choice, None);
         assert!(matches!(
-            request.messages[0].content.as_ref(),
-            Some(Value::String(value)) if value.contains(TOOL_RECOVERY_INSTRUCTION)
+            request.messages[0].content.as_deref(),
+            Some(value) if value.contains(TOOL_RECOVERY_INSTRUCTION)
         ));
     }
 
@@ -1333,8 +1335,8 @@ mod tests {
         assert_eq!(request.tools.len(), 1);
         assert_eq!(request.tool_choice.as_deref(), Some("auto"));
         assert!(matches!(
-            request.messages[0].content.as_ref(),
-            Some(Value::String(value)) if !value.contains(TOOL_RECOVERY_INSTRUCTION)
+            request.messages[0].content.as_deref(),
+            Some(value) if !value.contains(TOOL_RECOVERY_INSTRUCTION)
         ));
     }
 
