@@ -272,16 +272,6 @@ function assertInstallPlanWorkspace(
   }
 }
 
-function installPlanAction(
-  response: InstallableAppUpstreamResponse,
-): "reconcile" | "review_run" | "none" {
-  const action = readString(response.body?.nextAction);
-  if (action === "reconcile" || action === "review_run" || action === "none") {
-    return action;
-  }
-  throw new Error("Takosumi install-plan response has an invalid nextAction");
-}
-
 async function readInstallPlan(
   installPlanId: string,
   config: InstallableAppInstallConfig,
@@ -292,32 +282,6 @@ async function readInstallPlan(
     { method: "GET" },
     config,
   );
-}
-
-function failedInstallPlanResponse(
-  response: InstallableAppUpstreamResponse,
-): InstallableAppUpstreamResponse {
-  return {
-    status: response.status >= 400 ? response.status : 409,
-    body: {
-      ...response.body,
-      error: "install_plan_failed",
-      message: "Takosumi could not produce a reviewable install Run",
-    },
-  };
-}
-
-function timedOutInstallPlanResponse(
-  response: InstallableAppUpstreamResponse,
-): InstallableAppUpstreamResponse {
-  return {
-    status: 409,
-    body: {
-      ...response.body,
-      error: "install_plan_timeout",
-      message: "Takosumi install plan did not reach a reviewable Run in time",
-    },
-  };
 }
 
 function installPlanSourceRecord(
@@ -522,16 +486,6 @@ function assertRevisionPlanAuthority(
   }
 }
 
-function revisionPlanAction(
-  response: InstallableAppUpstreamResponse,
-): "reconcile" | "review_run" | "none" {
-  const action = readString(response.body?.nextAction);
-  if (action === "reconcile" || action === "review_run" || action === "none") {
-    return action;
-  }
-  throw new Error("Takosumi revision-plan response has an invalid nextAction");
-}
-
 async function createRevisionPlan(
   input: InstallableAppRevisionInput,
   config: InstallableAppInstallConfig,
@@ -558,32 +512,6 @@ async function readRevisionPlan(
     { method: "GET" },
     config,
   );
-}
-
-function failedRevisionPlanResponse(
-  response: InstallableAppUpstreamResponse,
-): InstallableAppUpstreamResponse {
-  return {
-    status: response.status >= 400 ? response.status : 409,
-    body: {
-      ...response.body,
-      error: "revision_plan_failed",
-      message: "Takosumi could not produce a reviewable revision Run",
-    },
-  };
-}
-
-function timedOutRevisionPlanResponse(
-  response: InstallableAppUpstreamResponse,
-): InstallableAppUpstreamResponse {
-  return {
-    status: 409,
-    body: {
-      ...response.body,
-      error: "revision_plan_timeout",
-      message: "Takosumi revision plan did not reach a reviewable Run in time",
-    },
-  };
 }
 
 async function reviewRevisionPlanRun(
@@ -672,11 +600,31 @@ function assertPlanAuthority(
 
 function planAction(
   response: InstallableAppUpstreamResponse,
-  plan: ReviewablePlan,
+  kind: ReviewablePlan["kind"],
 ): "reconcile" | "review_run" | "none" {
-  return plan.kind === "install"
-    ? installPlanAction(response)
-    : revisionPlanAction(response);
+  const action = readString(response.body?.nextAction);
+  if (action === "reconcile" || action === "review_run" || action === "none") {
+    return action;
+  }
+  throw new Error(`Takosumi ${kind}-plan response has an invalid nextAction`);
+}
+
+function unreviewablePlanResponse(
+  response: InstallableAppUpstreamResponse,
+  kind: ReviewablePlan["kind"],
+  outcome: "failed" | "timeout",
+): InstallableAppUpstreamResponse {
+  const failed = outcome === "failed";
+  return {
+    status: failed && response.status >= 400 ? response.status : 409,
+    body: {
+      ...response.body,
+      error: `${kind}_plan_${outcome}`,
+      message: failed
+        ? `Takosumi could not produce a reviewable ${kind} Run`
+        : `Takosumi ${kind} plan did not reach a reviewable Run in time`,
+    },
+  };
 }
 
 async function readPlan(
@@ -722,14 +670,12 @@ async function settleReviewablePlan(
     attempt < INSTALL_PLAN_RECONCILE_MAX_ATTEMPTS;
     attempt += 1
   ) {
-    const action = planAction(observed, plan);
+    const action = planAction(observed, plan.kind);
     if (action === "review_run") {
       return await reviewPlanRun(observed, plan, config);
     }
     if (action === "none") {
-      return plan.kind === "install"
-        ? failedInstallPlanResponse(observed)
-        : failedRevisionPlanResponse(observed);
+      return unreviewablePlanResponse(observed, plan.kind, "failed");
     }
 
     const reconciled = await fetchControlJson(
@@ -743,13 +689,11 @@ async function settleReviewablePlan(
     if (reconciled.status >= 400) return reconciled;
     assertPlanAuthority(reconciled, plan);
     observed = reconciled;
-    if (planAction(observed, plan) === "review_run") {
+    if (planAction(observed, plan.kind) === "review_run") {
       return await reviewPlanRun(observed, plan, config);
     }
-    if (planAction(observed, plan) === "none") {
-      return plan.kind === "install"
-        ? failedInstallPlanResponse(observed)
-        : failedRevisionPlanResponse(observed);
+    if (planAction(observed, plan.kind) === "none") {
+      return unreviewablePlanResponse(observed, plan.kind, "failed");
     }
     if (attempt + 1 >= INSTALL_PLAN_RECONCILE_MAX_ATTEMPTS) break;
     await installableAppInstallDeps.sleep(Math.min(50 * (attempt + 1), 250));
@@ -757,9 +701,7 @@ async function settleReviewablePlan(
     if (observed.status >= 400) return observed;
     assertPlanAuthority(observed, plan);
   }
-  return plan.kind === "install"
-    ? timedOutInstallPlanResponse(observed)
-    : timedOutRevisionPlanResponse(observed);
+  return unreviewablePlanResponse(observed, plan.kind, "timeout");
 }
 
 async function planInstallableAppUpgrade(
