@@ -14,22 +14,23 @@ import {
   getLocalDateInputMin,
 } from "./task-work-utils.ts";
 
+export interface TaskFormState {
+  title: string;
+  description: string;
+  status: EditableAgentTaskStatus;
+  priority: AgentTaskPriority;
+  agentType: string;
+  model: string;
+  dueAt: string;
+}
+
 interface TaskFormProps {
   editingTask: AgentTask | null;
-  title: string;
-  setTitle: (value: string) => void;
-  description: string;
-  setDescription: (value: string) => void;
-  status: EditableAgentTaskStatus;
-  setStatus: (value: EditableAgentTaskStatus) => void;
-  priority: AgentTaskPriority;
-  setPriority: (value: AgentTaskPriority) => void;
-  agentType: string;
-  setAgentType: (value: string) => void;
-  model: string;
-  setModel: (value: string) => void;
-  dueAt: string;
-  setDueAt: (value: string) => void;
+  form: TaskFormState;
+  updateForm: <K extends keyof TaskFormState>(
+    field: K,
+    value: TaskFormState[K],
+  ) => void;
   availableModels: ModelSelectOption[];
   saving: boolean;
   error: string | null;
@@ -41,7 +42,7 @@ export function TaskForm(props: TaskFormProps) {
   const { t, tOr } = useI18n();
   const tx = (key: string) => t(key as TranslationKey);
   const agentTypeOptions = createMemo(() =>
-    getAgentTypeOptions(props.agentType)
+    getAgentTypeOptions(props.form.agentType)
   );
   const fieldPrefix = createUniqueId();
   const titleId = `${fieldPrefix}-title`;
@@ -90,8 +91,8 @@ export function TaskForm(props: TaskFormProps) {
           type="text"
           class="min-h-[44px] sm:min-h-0 w-full px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
           placeholder={t("taskTitlePlaceholder")}
-          value={props.title}
-          onInput={(e) => props.setTitle(e.currentTarget.value)}
+          value={props.form.title}
+          onInput={(e) => props.updateForm("title", e.currentTarget.value)}
           autofocus
           required
         />
@@ -107,8 +108,8 @@ export function TaskForm(props: TaskFormProps) {
           id={descriptionId}
           class="w-full px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20 resize-y min-h-[140px]"
           placeholder={t("taskDescriptionPlaceholder")}
-          value={props.description}
-          onInput={(e) => props.setDescription(e.currentTarget.value)}
+          value={props.form.description}
+          onInput={(e) => props.updateForm("description", e.currentTarget.value)}
           rows={5}
         />
       </div>
@@ -123,9 +124,12 @@ export function TaskForm(props: TaskFormProps) {
           <select
             id={statusId}
             class="min-h-[44px] sm:min-h-0 w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
-            value={props.status}
+            value={props.form.status}
             onChange={(e) =>
-              props.setStatus(e.currentTarget.value as EditableAgentTaskStatus)}
+              props.updateForm(
+                "status",
+                e.currentTarget.value as EditableAgentTaskStatus,
+              )}
           >
             {STATUS_ORDER.map((value) => (
               <option value={value}>
@@ -144,9 +148,9 @@ export function TaskForm(props: TaskFormProps) {
           <select
             id={priorityId}
             class="min-h-[44px] sm:min-h-0 w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
-            value={props.priority}
+            value={props.form.priority}
             onChange={(e) =>
-              props.setPriority(e.currentTarget.value as AgentTaskPriority)}
+              props.updateForm("priority", e.currentTarget.value as AgentTaskPriority)}
           >
             {PRIORITY_OPTIONS.map((value) => (
               <option value={value}>
@@ -167,8 +171,8 @@ export function TaskForm(props: TaskFormProps) {
           <select
             id={agentTypeId}
             class="min-h-[44px] sm:min-h-0 w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
-            value={props.agentType}
-            onChange={(e) => props.setAgentType(e.currentTarget.value)}
+            value={props.form.agentType}
+            onChange={(e) => props.updateForm("agentType", e.currentTarget.value)}
           >
             {agentTypeOptions().map((value) => (
               <option value={value}>
@@ -187,8 +191,8 @@ export function TaskForm(props: TaskFormProps) {
           <select
             id={modelId}
             class="min-h-[44px] sm:min-h-0 w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
-            value={props.model}
-            onChange={(e) => props.setModel(e.currentTarget.value)}
+            value={props.form.model}
+            onChange={(e) => props.updateForm("model", e.currentTarget.value)}
           >
             {props.availableModels.map((option) => (
               <option value={option.id}>
@@ -209,8 +213,8 @@ export function TaskForm(props: TaskFormProps) {
           id={dueAtId}
           type="date"
           class="min-h-[44px] sm:min-h-0 w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg text-base sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
-          value={props.dueAt}
-          onInput={(e) => props.setDueAt(e.currentTarget.value)}
+          value={props.form.dueAt}
+          onInput={(e) => props.updateForm("dueAt", e.currentTarget.value)}
           min={getLocalDateInputMin()}
           aria-describedby={dueDateHintId}
         />
@@ -237,7 +241,7 @@ export function TaskForm(props: TaskFormProps) {
         <button
           type="submit"
           class="min-h-[44px] sm:min-h-0 w-full sm:w-auto px-4 py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-lg hover:bg-zinc-700 dark:hover:bg-zinc-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled={props.saving || !props.title.trim()}
+          disabled={props.saving || !props.form.title.trim()}
         >
           {props.saving ? t("saving") : t("save")}
         </button>
