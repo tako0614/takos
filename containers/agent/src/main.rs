@@ -223,12 +223,7 @@ enum RunAdmission {
     ShuttingDown,
 }
 
-#[tokio::main]
-async fn main() -> AppResult<()> {
-    init_tracing();
-
-    let max_concurrent_runs = parse_max_concurrent_runs(env::var("MAX_CONCURRENT_RUNS").ok());
-    let state = Arc::new(ServiceState::new(max_concurrent_runs));
+fn agent_router(state: &Arc<ServiceState>) -> Router {
     // tower / tower-http middleware stack:
     //   * `ConcurrencyLimitLayer` caps the total number of in-flight HTTP
     //     handlers (separate from the run-admission counter) so a flood of
@@ -238,7 +233,7 @@ async fn main() -> AppResult<()> {
     //   * `TimeoutLayer` aborts handlers that exceed
     //     `REQUEST_HANDLER_TIMEOUT_SECS` so a stalled connection cannot keep
     //     a slot pinned forever.
-    let app = Router::new()
+    Router::new()
         .route("/health", get(health))
         .route("/start", post(start))
         .with_state(state.clone())
@@ -247,7 +242,18 @@ async fn main() -> AppResult<()> {
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(REQUEST_HANDLER_TIMEOUT_SECS),
         ))
-        .layer(ConcurrencyLimitLayer::new(max_concurrent_runs.max(1) * 8));
+        .layer(ConcurrencyLimitLayer::new(
+            state.max_concurrent_runs.max(1) * 8,
+        ))
+}
+
+#[tokio::main]
+async fn main() -> AppResult<()> {
+    init_tracing();
+
+    let max_concurrent_runs = parse_max_concurrent_runs(env::var("MAX_CONCURRENT_RUNS").ok());
+    let state = Arc::new(ServiceState::new(max_concurrent_runs));
+    let app = agent_router(&state);
 
     let port = env::var("PORT")
         .ok()
@@ -568,9 +574,9 @@ fn resolve_bind_host(raw: Option<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        accepted_start_payload, authorize_start_with_token, handle_failure, handle_run_task_error,
-        parse_max_concurrent_runs, resolve_bind_host, RunAdmission, ServiceState, StartAuthError,
-        RUNTIME_PROTOCOL_VERSION,
+        accepted_start_payload, agent_router, authorize_start_with_token, handle_failure,
+        handle_run_task_error, parse_max_concurrent_runs, resolve_bind_host, RunAdmission,
+        ServiceState, StartAuthError, RUNTIME_PROTOCOL_VERSION,
     };
     use crate::control_rpc::{ControlRpcClient, StartPayload, UsagePayload};
     use crate::run_completion::handle_success;
@@ -586,6 +592,45 @@ mod tests {
     use takos_agent_engine::ids::{LoopId, SessionId};
     use takos_agent_engine::SessionResponse;
     use tokio::sync::Mutex;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn router_serves_health_and_rejects_unsupported_start_requests() {
+        let state = Arc::new(ServiceState::new(2));
+        let app = agent_router(&state);
+
+        let health = app
+            .clone()
+            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(health.status(), StatusCode::OK);
+        let body = to_bytes(health.into_body(), 1024).await.unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload["status"], "ok");
+        assert_eq!(payload["service"], "takos-agent");
+
+        let unsupported = app
+            .clone()
+            .oneshot(Request::get("/start").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(unsupported.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(unsupported.headers()[axum::http::header::ALLOW], "POST");
+
+        let oversized_body = vec![b' '; 64 * 1024 + 1];
+        let oversized = app
+            .oneshot(
+                Request::post("/start")
+                    .header(axum::http::header::CONTENT_LENGTH, oversized_body.len())
+                    .body(Body::from(oversized_body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(oversized.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(state.active_run_count(), 0);
+    }
 
     fn start_payload(run_id: &str, service_id: &str, lease_version: u32) -> StartPayload {
         StartPayload {
