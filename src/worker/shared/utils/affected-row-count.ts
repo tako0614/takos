@@ -32,15 +32,39 @@ export type AffectedRowCountResult =
   | undefined
   | unknown;
 
-export function affectedRowCount(result: AffectedRowCountResult): number {
-  if (!result || typeof result !== "object") return 0;
+function findAffectedRowField(
+  result: object,
+  accepts: (value: unknown) => boolean,
+): unknown {
   const record = result as {
     changes?: unknown;
     rowsAffected?: unknown;
     meta?: { changes?: unknown } | null;
   };
-  const candidate = record.meta?.changes ?? record.changes ??
-    record.rowsAffected;
+
+  const metaChanges = record.meta?.changes;
+  if (accepts(metaChanges)) return metaChanges;
+  const changes = record.changes;
+  if (accepts(changes)) return changes;
+  const rowsAffected = record.rowsAffected;
+  return accepts(rowsAffected) ? rowsAffected : undefined;
+}
+
+/** Tests whether any recognized field reports a number without coercion. */
+export function hasNumericAffectedRowField(
+  result: AffectedRowCountResult,
+): boolean {
+  if (!result || typeof result !== "object") return false;
+  return findAffectedRowField(result, (value) => typeof value === "number") !==
+    undefined;
+}
+
+export function affectedRowCount(result: AffectedRowCountResult): number {
+  if (!result || typeof result !== "object") return 0;
+  const candidate = findAffectedRowField(
+    result,
+    (value) => value !== null && value !== undefined,
+  );
   const value = Number(candidate ?? 0);
   return Number.isFinite(value) ? value : 0;
 }
