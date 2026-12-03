@@ -5,7 +5,7 @@ import {
 } from "../../../infra/db/index.ts";
 import { eq } from "drizzle-orm";
 import { isValidOpaqueId } from "../../../shared/utils/db-guards.ts";
-import { DEFAULT_MODEL_ID, SUPPORTED_MODEL_IDS } from "../agent/index.ts";
+import { DEFAULT_MODEL_ID, SUPPORTED_MODEL_IDS } from "../agent/model-catalog.ts";
 
 export interface UserSettingsRow {
   userId: string;

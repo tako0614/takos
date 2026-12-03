@@ -28,7 +28,7 @@ import {
   resolveExecutionModel,
   resolveModelCatalog,
   resolveHistoryTokenBudget,
-} from "../../../application/services/agent/index.ts";
+} from "../../../application/services/agent/model-catalog.ts";
 import { getUISidebarItems } from "../../../application/services/platform/ui-extensions.ts";
 import { resolveRuntimeInterfaceAuthorization } from "../../../application/services/platform/runtime-interface-authorization.ts";
 import { toWorkspaceResponse } from "../../../application/services/identity/response-formatters.ts";
