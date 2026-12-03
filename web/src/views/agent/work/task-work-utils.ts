@@ -2,7 +2,10 @@ import type {
   AgentTaskPriority,
   AgentTaskStatus,
 } from "../../../types/index.ts";
-import type { ModelSelectOption } from "../../../lib/modelCatalog.ts";
+import {
+  type ModelSelectOption,
+  toModelSelectOption,
+} from "../../../lib/modelCatalog.ts";
 import type { TranslationKey } from "../../../i18n.ts";
 import {
   AGENT_TYPES,
@@ -107,17 +110,6 @@ export function getModelsForModelBackend(
   }
 
   return (raw || [])
-    .map((entry) => {
-      if (typeof entry === "string") {
-        return { id: entry, label: entry };
-      }
-      return {
-        id: entry.id,
-        label: entry.name || entry.id,
-        description: entry.description,
-        source: entry.source,
-        disabled: entry.disabled,
-      };
-    })
+    .map((entry) => toModelSelectOption(entry))
     .filter((entry) => entry.id);
 }

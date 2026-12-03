@@ -6,6 +6,7 @@ import { Icons } from "../../lib/Icons.tsx";
 import {
   FALLBACK_MODELS,
   type ModelSelectOption,
+  toModelSelectOption,
 } from "../../lib/modelCatalog.ts";
 
 export function ModelTab(props: { spaceId: string }) {
@@ -38,16 +39,9 @@ export function ModelTab(props: { spaceId: string }) {
       const backend = data.model_backend || "openai";
       const raw = data.available_models?.[backend] ??
         data.available_models?.openai ?? [];
-      const models = raw.map((entry) => {
-        if (typeof entry === "string") return { id: entry, label: entry };
-        return {
-          id: entry.id,
-          label: entry.name || entry.id,
-          description: entry.description,
-          source: entry.source,
-          disabled: entry.disabled,
-        };
-      }).filter((entry) => entry.id);
+      const models = raw
+        .map((entry) => toModelSelectOption(entry))
+        .filter((entry) => entry.id);
       const resolvedOptions = models.length > 0
         ? models
         : [...FALLBACK_MODELS];

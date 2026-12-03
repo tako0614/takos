@@ -6,6 +6,29 @@ export type ModelSelectOption = {
   disabled?: boolean;
 };
 
+type ModelCatalogEntry = string | {
+  id: string;
+  name?: string;
+  description?: string;
+  source?: ModelSelectOption["source"];
+  disabled?: boolean;
+};
+
+export function toModelSelectOption(
+  entry: ModelCatalogEntry,
+): ModelSelectOption {
+  if (typeof entry === "string") {
+    return { id: entry, label: entry };
+  }
+  return {
+    id: entry.id,
+    label: entry.name || entry.id,
+    description: entry.description,
+    source: entry.source,
+    disabled: entry.disabled,
+  };
+}
+
 const OPENAI_COMPATIBLE_MODEL_OPTIONS: ReadonlyArray<ModelSelectOption> = [
   {
     id: "gpt-5.5",
