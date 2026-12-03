@@ -8,22 +8,28 @@
  */
 import type { DurableObjectStateBinding } from "../../shared/types/bindings.ts";
 import { logError, logWarn } from "../../shared/utils/logger.ts";
+import { jsonResponse } from "./do-header-utils.ts";
 import {
   addToRingBuffer,
   broadcastHeartbeat,
   cleanupStaleConnections,
   type ExtendedWebSocket,
   getEventsAfter,
-  jsonResponse,
   parseEventId,
+  parseReplayCursor,
   RECONNECT_CLOSE_CODE,
   RECONNECT_CLOSE_REASON,
   type RingBufferEvent,
   safeClose,
   scheduleCleanupAlarm,
-} from "./do-header-utils.ts";
+} from "./notifier-support.ts";
 
-export { type ExtendedWebSocket, jsonResponse, type RingBufferEvent };
+export {
+  type ExtendedWebSocket,
+  jsonResponse,
+  parseReplayCursor,
+  type RingBufferEvent,
+};
 
 /**
  * Subset of the WebSocket API surface that the hibernation callbacks
@@ -38,19 +44,6 @@ export interface WebSocketLike {
 }
 
 const HEARTBEAT_INTERVAL_MS = 2 * 60 * 1000;
-
-/**
- * Strict replay-cursor parser shared by the base /events + WebSocket replay
- * paths. Absent / empty input defaults to 0; only non-negative decimal integers
- * within the safe-integer range are accepted; any other value returns null so
- * the caller can fail closed with a 400 instead of silently coercing garbage.
- */
-export function parseReplayCursor(value: string | null): number | null {
-  if (value === null || value === "") return 0;
-  if (!/^\d+$/.test(value)) return null;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
 
 type WebSocketPairConstructor = new () => { 0: WebSocket; 1: WebSocket };
 

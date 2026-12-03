@@ -25,18 +25,18 @@ import {
 import { logWarn } from "../../shared/utils/logger.ts";
 import {
   type EmitResult,
-  type ExtendedWebSocket,
   jsonResponse,
   NotifierBase,
-  type RingBufferEvent,
   toWsEnvelope,
   type WebSocketLike,
 } from "./notifier-base.ts";
 import {
+  type ExtendedWebSocket,
   MAX_CONNECTIONS,
   RECONNECT_CLOSE_CODE,
+  type RingBufferEvent,
   safeClose,
-} from "./do-header-utils.ts";
+} from "./notifier-support.ts";
 
 const MAX_RUN_ID_LENGTH = 64;
 const RUN_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
