@@ -4,6 +4,7 @@ import type { BaseVariables } from "../route-auth.ts";
 import { NotFoundError } from "@takos/worker-platform-utils/errors";
 import { checkRunAccess } from "./access.ts";
 import { getPlatformServices } from "../../../platform/accessors.ts";
+import { createSseResponse, readSseLastEventId } from "../sse-http.ts";
 import { createRunObservationSseStream } from "./observation.ts";
 
 type RunSseRouteEnv = { Bindings: Env; Variables: BaseVariables };
@@ -90,16 +91,7 @@ export function createRunSseRouter(): Hono<RunSseRouteEnv> {
     const services = getPlatformServices(c);
     const sseNotifier = services.sseNotifier;
 
-    // Parse Last-Event-ID from header or query parameter
-    const lastEventIdRaw = c.req.header("Last-Event-ID") ??
-      c.req.query("last_event_id");
-    let lastEventId: number | undefined;
-    if (lastEventIdRaw) {
-      const parsed = parseInt(lastEventIdRaw, 10);
-      if (Number.isFinite(parsed) && parsed >= 0) {
-        lastEventId = parsed;
-      }
-    }
+    const lastEventId = readSseLastEventId(c.req);
 
     if (!sseNotifier) {
       const stream = createRunObservationSseStream(
@@ -113,13 +105,7 @@ export function createRunSseRouter(): Hono<RunSseRouteEnv> {
         },
       );
 
-      return new Response(stream, {
-        headers: {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
-          "Connection": "keep-alive",
-        },
-      });
+      return createSseResponse(stream);
     }
 
     // Subscribe to the run channel
@@ -129,13 +115,7 @@ export function createRunSseRouter(): Hono<RunSseRouteEnv> {
       async () => Boolean(await checkRunAccess(c.env.DB, runId, user.id)),
     );
 
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
-      },
-    });
+    return createSseResponse(stream);
   });
 
   return router;
