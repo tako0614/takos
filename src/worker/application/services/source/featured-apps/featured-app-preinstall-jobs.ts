@@ -1,7 +1,10 @@
 import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
 
 import { featuredAppPreinstallJobs } from "../../../../infra/db/index.ts";
-import { affectedRowCount } from "../../../../shared/utils/affected-row-count.ts";
+import {
+  affectedRowCount,
+  hasNumericAffectedRowField,
+} from "../../../../shared/utils/affected-row-count.ts";
 import type {
   FeaturedAppCatalogEntry,
   FeaturedAppCatalogEnv,
@@ -100,24 +103,10 @@ async function resolvePreinstallPlanForJob(
   return { entries, refreshed: true };
 }
 
-function hasKnownAffectedRowField(result: unknown): boolean {
-  if (!result || typeof result !== "object") return false;
-  const record = result as {
-    changes?: unknown;
-    rowsAffected?: unknown;
-    meta?: { changes?: unknown } | null;
-  };
-  return (
-    typeof record.meta?.changes === "number" ||
-    typeof record.changes === "number" ||
-    typeof record.rowsAffected === "number"
-  );
-}
-
 function updateChanged(result: unknown): boolean {
   // When the driver does not surface any recognizable affected-row count we
   // assume the update touched a row (defensive default for unknown shapes).
-  if (!hasKnownAffectedRowField(result)) return true;
+  if (!hasNumericAffectedRowField(result)) return true;
   return affectedRowCount(result) > 0;
 }
 
