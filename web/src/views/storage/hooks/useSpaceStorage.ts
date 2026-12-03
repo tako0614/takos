@@ -1,4 +1,5 @@
 import { type Accessor, createSignal, onCleanup } from "solid-js";
+import type { ClientResponse } from "hono/client";
 import type { StorageFile } from "../../../types/index.ts";
 import type { RpcResponse } from "../../../lib/rpc.ts";
 import { exactRpc, rpc, rpcJson } from "../../../lib/rpc.ts";
@@ -305,72 +306,80 @@ export function useSpaceStorage(
     }
   };
 
-  const bulkMoveItems = async (
-    fileIds: string[],
-    parentPath: string,
-    isCurrentOperation?: () => boolean,
-  ): Promise<StorageBulkMoveResult | null> => {
+  const runBulkEdit = async <Data, Result extends { failedIds: string[] }>({
+    isEmpty,
+    isCurrentOperation,
+    request,
+    project,
+    failureKey,
+  }: {
+    isEmpty: () => boolean;
+    isCurrentOperation?: () => boolean;
+    request: (spaceId: string) => Promise<ClientResponse<Data>>;
+    project: (data: Data) => Result;
+    failureKey: "failedToMove" | "failedToRename";
+  }): Promise<Result | null> => {
     const currentSpaceId = spaceId(), sourcePath = currentPath(), scope = uploadScope();
-    if (!currentSpaceId || !scope || fileIds.length === 0) return null;
+    if (!currentSpaceId || !scope || isEmpty()) return null;
     const isCurrentView = () => scope === uploadScope() && currentPath() === sourcePath;
     const isCurrent = () => isCurrentView() && isCurrentOperation?.() !== false;
     if (!isCurrent()) return null;
     setError(null);
 
     try {
-      const res = await exactRpc.spaces[":spaceId"].storage["bulk-move"].$post({
-        param: { spaceId: currentSpaceId },
-        json: { file_ids: fileIds, parent_path: parentPath },
-      });
-
+      const res = await request(currentSpaceId);
       if (!isCurrentView()) return null;
       const data = await rpcJson(res, { isCurrent });
       if (!isCurrentView()) return null;
-      const moved = data.moved.filter(file => fileIds.includes(file.id) && !data.errors.some(error => error.file_id === file.id));
-      const failedIds = fileIds.filter(id => !moved.some(file => file.id === id));
-      // Cancel cannot undo the acknowledged move; reconcile only its original view.
+
+      const result = project(data);
+      // Closing the dialog cannot undo acknowledged edits. Reconcile their original view.
       await loadFiles(sourcePath);
       if (!isCurrentView()) return null;
-      if (failedIds.length > 0 && isCurrent()) setError(t("failedToMove"));
-      return { moved, failedIds };
+      if (result.failedIds.length > 0 && isCurrent()) setError(t(failureKey));
+      return result;
     } catch (err) {
-      if (isCurrent()) setError(getErrorMessage(err, t("failedToMove")));
+      if (isCurrent()) setError(getErrorMessage(err, t(failureKey)));
       return null;
     }
   };
 
-  const bulkRenameItems = async (
+  const bulkMoveItems = (
+    fileIds: string[],
+    parentPath: string,
+    isCurrentOperation?: () => boolean,
+  ): Promise<StorageBulkMoveResult | null> => runBulkEdit({
+    isEmpty: () => fileIds.length === 0,
+    isCurrentOperation,
+    request: (spaceId) => exactRpc.spaces[":spaceId"].storage["bulk-move"].$post({
+      param: { spaceId },
+      json: { file_ids: fileIds, parent_path: parentPath },
+    }),
+    project: (data) => {
+      const moved = data.moved.filter(file => fileIds.includes(file.id) && !data.errors.some(error => error.file_id === file.id));
+      const failedIds = fileIds.filter(id => !moved.some(file => file.id === id));
+      return { moved, failedIds };
+    },
+    failureKey: "failedToMove",
+  });
+
+  const bulkRenameItems = (
     renames: Array<{ file_id: string; name: string }>,
     isCurrentOperation?: () => boolean,
-  ): Promise<StorageBulkRenameResult | null> => {
-    const currentSpaceId = spaceId(), parentPath = currentPath(), scope = uploadScope();
-    if (!currentSpaceId || !scope || renames.length === 0) return null;
-    const isCurrentView = () => scope === uploadScope() && currentPath() === parentPath;
-    const isCurrent = () => isCurrentView() && isCurrentOperation?.() !== false;
-    if (!isCurrent()) return null;
-    setError(null);
-
-    try {
-      const res = await exactRpc.spaces[":spaceId"].storage["bulk-rename"].$post({
-        param: { spaceId: currentSpaceId },
-        json: { renames },
-      });
-
-      if (!isCurrentView()) return null;
-      const data = await rpcJson(res, { isCurrent });
-      if (!isCurrentView()) return null;
+  ): Promise<StorageBulkRenameResult | null> => runBulkEdit({
+    isEmpty: () => renames.length === 0,
+    isCurrentOperation,
+    request: (spaceId) => exactRpc.spaces[":spaceId"].storage["bulk-rename"].$post({
+      param: { spaceId },
+      json: { renames },
+    }),
+    project: (data) => {
       const renamed = data.renamed.filter(file => renames.some(item => item.file_id === file.id) && !data.errors.some(error => error.file_id === file.id));
       const failedIds = renames.filter(item => !renamed.some(file => file.id === item.file_id)).map(item => item.file_id);
-      // Canceling a dialog cannot undo already acknowledged mutations.
-      await loadFiles(parentPath);
-      if (!isCurrentView()) return null;
-      if (failedIds.length > 0 && isCurrent()) setError(t("failedToRename"));
       return { renamed, failedIds };
-    } catch (err) {
-      if (isCurrent()) setError(getErrorMessage(err, t("failedToRename")));
-      return null;
-    }
-  };
+    },
+    failureKey: "failedToRename",
+  });
 
   const getDownloadUrl = async (fileId: string, isCurrentOperation?: () => boolean): Promise<string | null> => {
     const currentSpaceId = spaceId(), scope = uploadScope();
