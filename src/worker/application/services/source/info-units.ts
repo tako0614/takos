@@ -8,6 +8,7 @@ import type { Env } from "../../../shared/types/index.ts";
 import {
   infoUnits,
   repositories,
+  resolveDb,
   runEvents,
   runs,
   sessionRepos,
@@ -15,7 +16,8 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { EMBEDDING_MODEL } from "../../../shared/config/limits.ts";
 import { textDateNullable } from "../../../shared/utils/db-guards.ts";
-import { sourceServiceDeps } from "./deps.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
+import { getRunEventsAfterFromR2 } from "../offload/run-events.ts";
 const MAX_INFO_UNIT_TOKENS = 2048;
 const MAX_EVENT_TEXT_CHARS = 4000;
 const CHARS_PER_TOKEN = 4;
@@ -169,7 +171,7 @@ export class InfoUnitIndexer {
   }
 
   async indexRun(spaceId: string, runId: string): Promise<void> {
-    const db = sourceServiceDeps.getDb(this.dbBinding);
+    const db = resolveDb(this.dbBinding);
 
     const run = await db
       .select({
@@ -210,7 +212,7 @@ export class InfoUnitIndexer {
       });
     }
     if (this.offloadBucket) {
-      const offloaded = await sourceServiceDeps.getRunEventsAfterFromR2(
+      const offloaded = await getRunEventsAfterFromR2(
         this.offloadBucket,
         runId,
         0,
@@ -316,7 +318,7 @@ export class InfoUnitIndexer {
           );
         } catch (err) {
           embeddingFailures.push(index);
-          sourceServiceDeps.logWarn(`Embedding failed for run ${runId}`, {
+          logWarn(`Embedding failed for run ${runId}`, {
             module: "info_unit",
             detail: err,
           });

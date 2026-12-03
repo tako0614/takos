@@ -7,7 +7,8 @@ import type {
 import type { Env, SpaceFile } from "../../../shared/types/index.ts";
 import { files as filesTable, getDb } from "../../../infra/db/index.ts";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
-import { flattenTree, getBlob } from "../takos-git/index.ts";
+import { getBlob } from "../takos-git/local/core/object-store.ts";
+import { flattenTree } from "../takos-git/local/core/tree-ops.ts";
 
 import { EMBEDDING_MODEL } from "../../../shared/config/limits.ts";
 const MAX_CHUNK_SIZE = 512;
