@@ -3,12 +3,9 @@ import type { TranslationKey } from "../../../../store/i18n.ts";
 import { rpc, rpcJson, rpcPath } from "../../../../lib/rpc.ts";
 import { createLatestRequest } from "../../../../lib/createLatestRequest.ts";
 import type { Run } from "../../../../types/index.ts";
+import { isActiveRunStatus, isTerminalRunStatus } from "../../run-status.ts";
+import { parseTimelineEventId } from "../../timeline.ts";
 import {
-  parseTimelineEventId,
-  TERMINAL_RUN_STATUSES,
-} from "../../timeline.ts";
-import {
-  ACTIVE_RUN_STATUSES,
   bindRunEventHandler,
   type RunEventHandlerOptions,
 } from "./runEventHandlers.ts";
@@ -265,12 +262,12 @@ export function handleTransportClose(
       if (!isCurrent() || data.run?.id !== savedRunId) return;
       const status = data.run?.status;
 
-      if (status && TERMINAL_RUN_STATUSES.has(status)) {
+      if (status && isTerminalRunStatus(status)) {
         deps.handleRunCompletedRef.current(
           data.run,
           data.run?.session_id ?? undefined,
         );
-      } else if (status && ACTIVE_RUN_STATUSES.has(status)) {
+      } else if (status && isActiveRunStatus(status)) {
         attemptReconnect();
       }
     } catch (statusErr) {
