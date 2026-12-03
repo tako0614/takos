@@ -86,16 +86,20 @@ export interface RunEventHandlerOptions {
 interface EventHandlerContext
   extends Omit<RunEventHandlerOptions, "processor">,
     Omit<RunEventProcessor, "upsertRunMeta"> {
+  closeTransport: () => void;
+}
+
+interface RunEvent {
   payload: RunEventPayload;
   runId: string;
   eventId: number | undefined;
   eventType: string;
   isPrimaryRun: boolean;
-  closeTransport: () => void;
 }
 
-function handleConnectedEvent(ctx: EventHandlerContext): void {
-  const { payload, lastEventIdRef, currentRunIdRef, verifyRunStatus } = ctx;
+function handleConnectedEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  const { payload } = event;
+  const { lastEventIdRef, currentRunIdRef, verifyRunStatus } = ctx;
   if (
     typeof payload.lastEventId === "number" &&
     payload.lastEventId > lastEventIdRef.current
@@ -107,9 +111,9 @@ function handleConnectedEvent(ctx: EventHandlerContext): void {
   }
 }
 
-function handleReplayEvent(ctx: EventHandlerContext): void {
+function handleReplayEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  const { payload } = event;
   const {
-    payload,
     currentRunIdRef,
     lastEventIdRef,
     verifyRunStatus,
@@ -147,17 +151,9 @@ function handleReplayEvent(ctx: EventHandlerContext): void {
     });
 }
 
-function handleRunStatusEvent(ctx: EventHandlerContext): void {
-  const {
-    payload,
-    isPrimaryRun,
-    runId,
-    eventType,
-    eventId,
-    setCurrentRun,
-    handleRunCompletedRef,
-    appendTimelineEntry,
-  } = ctx;
+function handleRunStatusEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  const { payload, isPrimaryRun, runId, eventType, eventId } = event;
+  const { setCurrentRun, handleRunCompletedRef, appendTimelineEntry } = ctx;
 
   if (isPrimaryRun) {
     const runStatus = getRunStatusFromPayload(payload);
@@ -180,31 +176,24 @@ function handleRunStatusEvent(ctx: EventHandlerContext): void {
   appendTimelineEntry(runId, eventType, payload, eventId);
 }
 
-function handleStartedEvent(ctx: EventHandlerContext): void {
-  if (ctx.isPrimaryRun) {
+function handleStartedEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  if (event.isPrimaryRun) {
     ctx.setStreaming((prev) => ({ ...prev, toolCalls: [] }));
   }
-  ctx.appendTimelineEntry(ctx.runId, ctx.eventType, ctx.payload, ctx.eventId);
+  ctx.appendTimelineEntry(event.runId, event.eventType, event.payload, event.eventId);
 }
 
-function handleThinkingEvent(ctx: EventHandlerContext): void {
-  if (ctx.isPrimaryRun) {
-    const text = resolveThinkingText(ctx.payload, ctx.t);
+function handleThinkingEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  if (event.isPrimaryRun) {
+    const text = resolveThinkingText(event.payload, ctx.t);
     ctx.setStreaming((prev) => ({ ...prev, thinking: text }));
   }
-  ctx.appendTimelineEntry(ctx.runId, ctx.eventType, ctx.payload, ctx.eventId);
+  ctx.appendTimelineEntry(event.runId, event.eventType, event.payload, event.eventId);
 }
 
-function handleToolCallEvent(ctx: EventHandlerContext): void {
-  const {
-    payload,
-    isPrimaryRun,
-    setStreaming,
-    runId,
-    eventType,
-    eventId,
-    appendTimelineEntry,
-  } = ctx;
+function handleToolCallEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  const { payload, isPrimaryRun, runId, eventType, eventId } = event;
+  const { setStreaming, appendTimelineEntry } = ctx;
   if (isPrimaryRun) {
     setStreaming((prev) => ({
       ...prev,
@@ -223,16 +212,9 @@ function handleToolCallEvent(ctx: EventHandlerContext): void {
   appendTimelineEntry(runId, eventType, payload, eventId);
 }
 
-function handleToolResultEvent(ctx: EventHandlerContext): void {
-  const {
-    payload,
-    isPrimaryRun,
-    setStreaming,
-    runId,
-    eventType,
-    eventId,
-    appendTimelineEntry,
-  } = ctx;
+function handleToolResultEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  const { payload, isPrimaryRun, runId, eventType, eventId } = event;
+  const { setStreaming, appendTimelineEntry } = ctx;
   if (isPrimaryRun) {
     setStreaming((prev) => ({
       ...prev,
@@ -251,16 +233,9 @@ function handleToolResultEvent(ctx: EventHandlerContext): void {
   appendTimelineEntry(runId, eventType, payload, eventId);
 }
 
-function handleProgressEvent(ctx: EventHandlerContext): void {
-  const {
-    payload,
-    isPrimaryRun,
-    setStreaming,
-    runId,
-    eventType,
-    eventId,
-    appendTimelineEntry,
-  } = ctx;
+function handleProgressEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  const { payload, isPrimaryRun, runId, eventType, eventId } = event;
+  const { setStreaming, appendTimelineEntry } = ctx;
   if (isPrimaryRun && (payload.message || payload.content)) {
     setStreaming((prev) => ({
       ...prev,
@@ -270,53 +245,53 @@ function handleProgressEvent(ctx: EventHandlerContext): void {
   appendTimelineEntry(runId, eventType, payload, eventId);
 }
 
-function handleMessageEvent(ctx: EventHandlerContext): void {
-  if (ctx.isPrimaryRun) {
+function handleMessageEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  if (event.isPrimaryRun) {
     ctx.setStreaming((prev) => ({
       ...prev,
-      currentMessage: ctx.payload.content || ctx.payload.text || null,
+      currentMessage: event.payload.content || event.payload.text || null,
       thinking: null,
       toolCalls: [],
     }));
   }
-  ctx.appendTimelineEntry(ctx.runId, ctx.eventType, ctx.payload, ctx.eventId);
+  ctx.appendTimelineEntry(event.runId, event.eventType, event.payload, event.eventId);
 }
 
-function handleTerminalEvent(ctx: EventHandlerContext): void {
-  if (ctx.isPrimaryRun) {
+function handleTerminalEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  if (event.isPrimaryRun) {
     ctx.handleRunCompletedRef.current(
-      ctx.payload.run,
-      ctx.payload.run?.session_id ?? ctx.payload.session_id ?? undefined,
+      event.payload.run,
+      event.payload.run?.session_id ?? event.payload.session_id ?? undefined,
     );
   }
-  ctx.appendTimelineEntry(ctx.runId, ctx.eventType, ctx.payload, ctx.eventId);
+  ctx.appendTimelineEntry(event.runId, event.eventType, event.payload, event.eventId);
 }
 
-function handleErrorEvent(ctx: EventHandlerContext): void {
-  if (ctx.isPrimaryRun) {
+function handleErrorEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  if (event.isPrimaryRun) {
     ctx.setError(
-      ctx.payload.error || ctx.payload.message || ctx.t("networkError"),
+      event.payload.error || event.payload.message || ctx.t("networkError"),
     );
     ctx.handleRunCompletedRef.current(
-      ctx.payload.run,
-      ctx.payload.run?.session_id ?? ctx.payload.session_id ?? undefined,
+      event.payload.run,
+      event.payload.run?.session_id ?? event.payload.session_id ?? undefined,
     );
   }
-  ctx.appendTimelineEntry(ctx.runId, ctx.eventType, ctx.payload, ctx.eventId);
+  ctx.appendTimelineEntry(event.runId, event.eventType, event.payload, event.eventId);
 }
 
-function handleRunFailedEvent(ctx: EventHandlerContext): void {
-  if (ctx.isPrimaryRun) {
+function handleRunFailedEvent(event: RunEvent, ctx: EventHandlerContext): void {
+  if (event.isPrimaryRun) {
     ctx.setIsLoading(false);
     ctx.setCurrentRun(null);
     ctx.closeTransport();
     ctx.resetStreamingState();
-    ctx.setError(ctx.payload.error || ctx.t("networkError"));
+    ctx.setError(event.payload.error || ctx.t("networkError"));
   }
-  ctx.appendTimelineEntry(ctx.runId, ctx.eventType, ctx.payload, ctx.eventId);
+  ctx.appendTimelineEntry(event.runId, event.eventType, event.payload, event.eventId);
 }
 
-type EventHandler = (ctx: EventHandlerContext) => void;
+type EventHandler = (event: RunEvent, ctx: EventHandlerContext) => void;
 
 const EVENT_DISPATCH: Record<string, EventHandler> = {
   connected: handleConnectedEvent,
@@ -343,19 +318,25 @@ export function bindRunEventHandler(
     RunEventHandlerOptions,
   closeTransport: () => void,
 ): void {
-  const {
-    upsertRunMeta,
-    handleRunEventRef,
-    verifyRunStatus,
-    handleRunCompletedRef,
-    setCurrentRun,
-    setStreaming,
-    setIsLoading,
-    resetStreamingState,
-    appendTimelineEntry,
-  } = processor;
+  const { upsertRunMeta } = processor;
+  const context: EventHandlerContext = {
+    handleRunEventRef: processor.handleRunEventRef,
+    verifyRunStatus: processor.verifyRunStatus,
+    handleRunCompletedRef: processor.handleRunCompletedRef,
+    setCurrentRun: processor.setCurrentRun,
+    setStreaming: processor.setStreaming,
+    setIsLoading: processor.setIsLoading,
+    resetStreamingState: processor.resetStreamingState,
+    appendTimelineEntry: processor.appendTimelineEntry,
+    isMountedRef,
+    currentRunIdRef,
+    lastEventIdRef,
+    setError,
+    closeTransport,
+    t,
+  };
 
-  handleRunEventRef.current = (
+  context.handleRunEventRef.current = (
     eventType: string,
     data: unknown,
     eventId?: number,
@@ -372,27 +353,7 @@ export function bindRunEventHandler(
 
     const handler = EVENT_DISPATCH[eventType];
     if (handler) {
-      handler({
-        payload,
-        runId,
-        eventId,
-        eventType,
-        isPrimaryRun,
-        verifyRunStatus,
-        handleRunCompletedRef,
-        setCurrentRun,
-        setStreaming,
-        setIsLoading,
-        resetStreamingState,
-        appendTimelineEntry,
-        isMountedRef,
-        currentRunIdRef,
-        lastEventIdRef,
-        handleRunEventRef,
-        setError,
-        closeTransport,
-        t,
-      });
+      handler({ payload, runId, eventId, eventType, isPrimaryRun }, context);
     }
   };
 }
