@@ -103,13 +103,12 @@ export function isNativeD1Binding(value: unknown): value is SqlDatabaseBinding {
 /** Alias matching the terminology used by other platform adapters. */
 export const isNativeD1Database = isNativeD1Binding;
 
-const externallyManagedBindings = new WeakSet<object>();
 const adapterCache = new WeakMap<EdgeSqlBinding, SqlDatabaseBinding>();
-const edgeSqlSources = new WeakMap<SqlDatabaseBinding, EdgeSqlBinding>();
+const edgeSqlSources = new WeakMap<object, EdgeSqlBinding>();
 
 /** Whether this is the D1-shaped wrapper over an external edge.sql binding. */
 export function isExternallyManagedSqlBinding(value: unknown): boolean {
-  return isObject(value) && externallyManagedBindings.has(value);
+  return isObject(value) && edgeSqlSources.has(value);
 }
 
 /** Recover the exact external source behind an internal compatibility port. */
@@ -480,7 +479,6 @@ export function adaptEdgeSqlBinding(binding: EdgeSqlBinding): SqlDatabaseBinding
     },
   };
 
-  externallyManagedBindings.add(adapted as object);
   edgeSqlSources.set(adapted, binding);
   adapterCache.set(binding, adapted);
   return adapted;
