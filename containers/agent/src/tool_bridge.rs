@@ -55,8 +55,14 @@ impl CompositeToolExecutor {
         self
     }
 
+    pub(crate) fn remote_tools(&self) -> &[ToolDefinition] {
+        self.remote_tools.as_slice()
+    }
+
+    /// Return an owned snapshot for callers of the mock-LLM library.
+    #[allow(dead_code)]
     pub fn exposed_tools(&self) -> Vec<ToolDefinition> {
-        self.remote_tools.as_ref().clone()
+        self.remote_tools().to_vec()
     }
 
     pub(crate) fn fatal_state(&self) -> &RunFatalState {

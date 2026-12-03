@@ -195,11 +195,12 @@ pub(super) async fn execute_run(
     // The admission registry owns this token so a fresh lease for the same
     // run can cancel and replace an old in-container task. The heartbeat loop
     // also cancels it when the control-plane lease/status fence returns 409.
-    let composite_tool_executor =
-        CompositeToolExecutor::new(client.clone(), tool_catalog.tools.clone())
-            .with_cancellation_token(cancellation_token.clone());
+    let composite_tool_executor = CompositeToolExecutor::new(client.clone(), tool_catalog.tools)
+        .with_cancellation_token(cancellation_token.clone());
     let fatal_state = composite_tool_executor.fatal_state().clone();
-    let exposed_tools = select_model_tools(&composite_tool_executor.exposed_tools());
+    let remote_tools = composite_tool_executor.remote_tools();
+    let remote_tool_count = remote_tools.len();
+    let exposed_tools = select_model_tools(remote_tools);
     let model_runner = TakosModelRunner::new_with_runtime_credential_provider(
         payload.resolved_model(),
         run_config.temperature,
@@ -255,7 +256,7 @@ pub(super) async fn execute_run(
                 "runtime_namespace": bootstrap.runtime_namespace,
                 "thread_id": bootstrap.thread_id,
                 "manual_count": manual_count,
-                "remote_tool_count": tool_catalog.tools.len(),
+                "remote_tool_count": remote_tool_count,
                 "model_tool_count": exposed_tools.len(),
             }),
         )
