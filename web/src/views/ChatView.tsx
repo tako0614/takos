@@ -535,23 +535,7 @@ export function ChatView(props: ChatViewProps) {
         </div>
       </div>
 
-      <ChatShareModal
-        isOpen={sharing.showShareModal()}
-        onClose={() => sharing.setShowShareModal(false)}
-        sharesLoading={sharing.sharesLoading()}
-        shares={sharing.shares()}
-        shareMode={sharing.shareMode()}
-        onShareModeChange={sharing.setShareMode}
-        sharePassword={sharing.sharePassword()}
-        onSharePasswordChange={sharing.setSharePassword}
-        shareExpiresInDays={sharing.shareExpiresInDays()}
-        onShareExpiresInDaysChange={sharing.setShareExpiresInDays}
-        shareError={sharing.shareError()}
-        creatingShare={sharing.creatingShare()}
-        onFetchShares={sharing.fetchShares}
-        onCreateShare={sharing.createShare}
-        onRevokeShare={sharing.revokeShare}
-      />
+      <ChatShareModal sharing={sharing} />
       <ChatExportModal
         isOpen={sharing.showExportModal()}
         onClose={() => sharing.setShowExportModal(false)}

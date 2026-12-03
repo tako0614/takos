@@ -6,24 +6,10 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Input } from "../../components/ui/Input.tsx";
 import { Icons } from "../../lib/Icons.tsx";
 import { formatLocalizedDateTime } from "../../lib/memory-format.ts";
-import type { ThreadShare } from "./hooks/useChatSharing.ts";
+import type { ChatShareState } from "./hooks/useChatSharing.ts";
 
 export interface ChatShareModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  sharesLoading: boolean;
-  shares: ThreadShare[];
-  shareMode: "public" | "password";
-  onShareModeChange: (v: "public" | "password") => void;
-  sharePassword: string;
-  onSharePasswordChange: (v: string) => void;
-  shareExpiresInDays: string;
-  onShareExpiresInDaysChange: (v: string) => void;
-  shareError: string | null;
-  creatingShare: boolean;
-  onFetchShares: () => void;
-  onCreateShare: () => void;
-  onRevokeShare: (shareId: string) => void;
+  sharing: ChatShareState;
 }
 
 export function ChatShareModal(props: ChatShareModalProps) {
@@ -36,8 +22,8 @@ export function ChatShareModal(props: ChatShareModalProps) {
 
   return (
     <Modal
-      isOpen={props.isOpen}
-      onClose={props.onClose}
+      isOpen={props.sharing.showShareModal()}
+      onClose={() => props.sharing.setShowShareModal(false)}
       title={t("shareResource")}
       size="lg"
     >
@@ -52,9 +38,9 @@ export function ChatShareModal(props: ChatShareModalProps) {
             </label>
             <select
               id={modeId}
-              value={props.shareMode}
+              value={props.sharing.shareMode()}
               onInput={(e) =>
-                props.onShareModeChange(
+                props.sharing.setShareMode(
                   e.currentTarget.value === "password" ? "password" : "public",
                 )}
               class="w-full min-h-[44px] px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-base sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 focus:ring-2 focus:ring-zinc-900/15 dark:focus:ring-zinc-100/20"
@@ -72,9 +58,9 @@ export function ChatShareModal(props: ChatShareModalProps) {
             </label>
             <Input
               id={expiresId}
-              value={props.shareExpiresInDays}
+              value={props.sharing.shareExpiresInDays()}
               onInput={(e: Event & { currentTarget: HTMLInputElement }) =>
-                props.onShareExpiresInDaysChange(e.currentTarget.value)}
+                props.sharing.setShareExpiresInDays(e.currentTarget.value)}
               placeholder={t("shareExpiresDaysPlaceholder")}
               inputmode="numeric"
             />
@@ -89,31 +75,31 @@ export function ChatShareModal(props: ChatShareModalProps) {
             <Input
               id={passwordId}
               type="password"
-              value={props.sharePassword}
+              value={props.sharing.sharePassword()}
               onInput={(e: Event & { currentTarget: HTMLInputElement }) =>
-                props.onSharePasswordChange(e.currentTarget.value)}
-              placeholder={props.shareMode === "password"
+                props.sharing.setSharePassword(e.currentTarget.value)}
+              placeholder={props.sharing.shareMode() === "password"
                 ? t("sharePasswordPlaceholder")
                 : `(${t("optional")})`}
-              disabled={props.shareMode !== "password"}
+              disabled={props.sharing.shareMode() !== "password"}
             />
           </div>
         </div>
 
-        <Show when={props.shareError}>
+        <Show when={props.sharing.shareError()}>
           <div role="alert" class="text-sm text-red-600 dark:text-red-400">
-            {props.shareError}
+            {props.sharing.shareError()}
           </div>
         </Show>
 
         <div class="flex items-center justify-end gap-2">
           <Button
             variant="secondary"
-            onClick={props.onFetchShares}
-            disabled={props.sharesLoading}
+            onClick={props.sharing.fetchShares}
+            disabled={props.sharing.sharesLoading()}
             leftIcon={
               <Icons.Refresh
-                class={"w-4 h-4 " + (props.sharesLoading ? "animate-spin" : "")}
+                class={"w-4 h-4 " + (props.sharing.sharesLoading() ? "animate-spin" : "")}
               />
             }
           >
@@ -121,11 +107,11 @@ export function ChatShareModal(props: ChatShareModalProps) {
           </Button>
           <Button
             variant="primary"
-            onClick={props.onCreateShare}
-            disabled={props.creatingShare ||
-              (props.shareMode === "password" &&
-                props.sharePassword.trim().length < 8)}
-            isLoading={props.creatingShare}
+            onClick={props.sharing.createShare}
+            disabled={props.sharing.creatingShare() ||
+              (props.sharing.shareMode() === "password" &&
+                props.sharing.sharePassword().trim().length < 8)}
+            isLoading={props.sharing.creatingShare()}
             leftIcon={<Icons.Link class="w-4 h-4" />}
           >
             {t("create")}
@@ -137,7 +123,7 @@ export function ChatShareModal(props: ChatShareModalProps) {
             <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {t("shareLinks")}
             </h3>
-            <Show when={props.sharesLoading}>
+            <Show when={props.sharing.sharesLoading()}>
               <span class="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-2">
                 <Icons.Loader class="w-4 h-4 animate-spin" />
                 {t("loading")}
@@ -146,9 +132,9 @@ export function ChatShareModal(props: ChatShareModalProps) {
           </div>
 
           <Show
-            when={props.shares.length > 0}
+            when={props.sharing.shares().length > 0}
             fallback={
-              <Show when={!props.sharesLoading}>
+              <Show when={!props.sharing.sharesLoading()}>
                 <div class="mt-3 text-sm text-zinc-500 dark:text-zinc-400">
                   {t("noShareLinks")}
                 </div>
@@ -156,7 +142,7 @@ export function ChatShareModal(props: ChatShareModalProps) {
             }
           >
             <div class="mt-3 space-y-2">
-              <For each={props.shares}>
+              <For each={props.sharing.shares()}>
                 {(s) => {
                   let retired = false;
                   onCleanup(() => {
@@ -226,7 +212,7 @@ export function ChatShareModal(props: ChatShareModalProps) {
                         <button
                           type="button"
                           class="min-w-[44px] min-h-[44px] px-2 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors text-zinc-500 dark:text-zinc-400 hover:text-red-700 dark:hover:text-red-300 flex items-center justify-center disabled:opacity-40"
-                          onClick={() => props.onRevokeShare(s.id)}
+                          onClick={() => props.sharing.revokeShare(s.id)}
                           disabled={!!s.revoked_at}
                           title={t("revoke")}
                           aria-label={t("revoke")}
