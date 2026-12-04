@@ -7,18 +7,15 @@ use std::time::Duration;
 
 use serde_json::json;
 use takos_agent_engine::model::{ConversationMessage, ConversationRole};
-use takos_agent_engine::storage::{InMemoryLoopStateRepository, LoopStateRepository};
 use takos_agent_engine::{
     recover_interrupted_loop_with_options, run_turn_with_options, EngineError, ExecutionProfile,
-    ExecutionState, RunOptions,
+    RunOptions,
 };
 use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
-use crate::control_rpc::{
-    is_run_authority_lost, ControlRpcClient, ControlRpcLoopStateRepository, StartPayload,
-};
+use crate::control_rpc::{is_run_authority_lost, ControlRpcClient, StartPayload};
 use crate::engine_support::{
     build_engine_config, build_engine_deps, build_session_request, derive_engine_session_id,
     durable_history_before_current, last_user_message,
@@ -29,6 +26,9 @@ use crate::skills::{available_skills, build_skill_catalog, render_available_skil
 use crate::tool_bridge::CompositeToolExecutor;
 use crate::usage::UsageTracker;
 use crate::AppResult;
+
+mod checkpoints;
+use checkpoints::RunCheckpoints;
 
 const DEFAULT_HEARTBEAT_INTERVAL_SECS: u64 = 15;
 
@@ -190,24 +190,13 @@ pub(super) async fn execute_run(
         exposed_tools.clone(),
         usage_tracker.clone(),
     );
-    let durable_checkpoint_repository = if payload.supports_durable_checkpoints() {
-        Some(Arc::new(ControlRpcLoopStateRepository::new(
-            client.clone(),
-            usage_tracker,
-            fatal_state.clone(),
-        )))
+    let checkpoints = if payload.supports_durable_checkpoints() {
+        RunCheckpoints::durable(&client, usage_tracker, &fatal_state)
     } else {
-        None
+        RunCheckpoints::in_memory(&client)
     };
-    let saved_checkpoint = match durable_checkpoint_repository.as_ref() {
-        Some(repository) => repository.load_current().await?,
-        None => None,
-    };
-    let checkpoint_repository: Arc<dyn LoopStateRepository> =
-        match durable_checkpoint_repository.as_ref() {
-            Some(repository) => repository.clone(),
-            None => Arc::new(InMemoryLoopStateRepository::default()),
-        };
+    let saved_checkpoint = checkpoints.load_for_resume().await?;
+    let checkpoint_repository = checkpoints.engine_repository();
     let deps = build_engine_deps(
         model_runner.clone(),
         composite_tool_executor,
@@ -312,11 +301,7 @@ pub(super) async fn execute_run(
             // A model/engine failure is finalized once with its real usage.
             // `FinalizationError` keeps an unconfirmed terminal transport from
             // being rewritten as a second zero-usage failure at the task edge.
-            let checkpoint_turn_messages = if durable_checkpoint_repository.is_some() {
-                read_checkpoint_turn_messages(&client).await
-            } else {
-                None
-            };
+            let checkpoint_turn_messages = checkpoints.read_failure_turn_messages().await;
             handle_failure(&client, &err, usage, checkpoint_turn_messages.as_deref()).await
         }
     };
@@ -330,18 +315,6 @@ pub(super) async fn execute_run(
     }
     cleanup_result.ok();
     finalization_result
-}
-
-async fn read_checkpoint_turn_messages(
-    client: &ControlRpcClient,
-) -> Option<Vec<ConversationMessage>> {
-    let checkpoint = client
-        .load_engine_checkpoint_response()
-        .await
-        .ok()?
-        .checkpoint?;
-    let (state, _, _) = ExecutionState::from_checkpoint(checkpoint).ok()?;
-    Some(state.turn_messages)
 }
 
 fn worker_context_run_options(
