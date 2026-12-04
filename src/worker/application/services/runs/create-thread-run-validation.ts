@@ -10,7 +10,7 @@ import { isValidOpaqueId } from "../../../shared/utils/db-guards.ts";
 import {
   getRunHierarchyNode,
   getSpaceModel,
-} from "./create-thread-run-store.ts";
+} from "./run-validation-read.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
 
 export const createThreadRunValidationDeps = {
