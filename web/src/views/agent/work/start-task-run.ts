@@ -1,11 +1,12 @@
 import { createSignal } from "solid-js";
 import type { TranslationKey } from "../../../i18n.ts";
 import { exactRpc, rpc, rpcJson, rpcPath } from "../../../lib/rpc.ts";
-import type { AgentTask, RouteState, Run, Thread } from "../../../types/index.ts";
+import type { Language } from "../../../lib/locale.ts";
+import type { AgentTask, RouteState, Run } from "../../../types/index.ts";
 
 interface TaskRunStarterOptions {
   getSpaceId: () => string;
-  getLocale: () => string;
+  getLocale: () => Language;
   showToast: (type: "success" | "error", message: string) => void;
   t: (key: TranslationKey) => string;
   refreshTasks: () => Promise<void>;
@@ -29,12 +30,11 @@ export function createTaskRunStarter({
       let threadId = task.thread_id;
 
       if (!threadId) {
-        const threadRes = await rpcPath(rpc, "spaces", ":spaceId", "threads")
-          .$post({
-            param: { spaceId: getSpaceId() },
-            json: { title: task.title, locale: getLocale() },
-          });
-        const threadResponse = await rpcJson<{ thread: Thread }>(threadRes);
+        const threadRes = await exactRpc.spaces[":spaceId"].threads.$post({
+          param: { spaceId: getSpaceId() },
+          json: { title: task.title, locale: getLocale() },
+        });
+        const threadResponse = await rpcJson(threadRes);
         threadId = threadResponse.thread.id;
         const patchRes = await exactRpc["agent-tasks"][":id"].$patch({
           param: { id: task.id },
