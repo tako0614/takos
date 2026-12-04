@@ -128,6 +128,7 @@ export function ChatView(props: ChatViewProps) {
   });
 
   const sharing = useChatSharing(threadId);
+  const [showExportModal, setShowExportModal] = createSignal(false);
   let focusedRunPanelRef: HTMLDivElement | undefined;
 
   const focusedRunMeta = createMemo(() =>
@@ -354,7 +355,7 @@ export function ChatView(props: ChatViewProps) {
       <button
         type="button"
         class={iconBtnClass}
-        onClick={() => sharing.setShowExportModal(true)}
+        onClick={() => setShowExportModal(true)}
         title={t("download")}
         aria-label={t("download")}
       >
@@ -537,9 +538,9 @@ export function ChatView(props: ChatViewProps) {
 
       <ChatShareModal sharing={sharing} />
       <ChatExportModal
-        isOpen={sharing.showExportModal()}
-        onClose={() => sharing.setShowExportModal(false)}
-        onExport={sharing.downloadExport}
+        isOpen={showExportModal()}
+        onClose={() => setShowExportModal(false)}
+        threadId={threadId()}
       />
     </div>
   );
