@@ -5,7 +5,7 @@ import type {
   RunQueueMessage,
 } from "../../../shared/types/index.ts";
 import { RUN_QUEUE_MESSAGE_VERSION } from "../../../shared/types/index.ts";
-import { checkThreadAccess } from "../threads/thread-service.ts";
+import { checkThreadAccess } from "../threads/thread-read.ts";
 import { buildRunFailedPayload } from "../run-notifier/index.ts";
 import { transitionRunTerminalAtomically } from "../runs/terminal-transition.ts";
 import { emitCommittedRunEvent } from "./run-events.ts";
