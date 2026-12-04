@@ -231,6 +231,27 @@ export function parseResolvedRuntimeInterface(
     : null;
 }
 
+export function parseResolvedCapsuleUiSurfaceInterface(
+  value: unknown,
+  workspaceId: string,
+  requiredVersion?: string,
+): TakosumiInterface | null {
+  const iface = parseResolvedRuntimeInterface(value, {
+    workspaceId,
+    type: UI_SURFACE_INTERFACE_TYPE,
+    permission: UI_SURFACE_OPEN_PERMISSION,
+    deliveryTypes: ["none"],
+  });
+  if (
+    !iface ||
+    (requiredVersion !== undefined && iface.spec.version !== requiredVersion) ||
+    iface.metadata.ownerRef.kind !== "Capsule"
+  ) {
+    return null;
+  }
+  return iface;
+}
+
 function parseAuthorizedRuntimeBinding(
   value: unknown,
   iface: TakosumiInterface,
@@ -424,18 +445,8 @@ export async function fetchAuthorizedUiSurfaceInterfaces(
       totalItems += body.interfaces.length;
 
       for (const value of body.interfaces) {
-        const iface = parseResolvedRuntimeInterface(value, {
-          workspaceId,
-          type: UI_SURFACE_INTERFACE_TYPE,
-          permission: UI_SURFACE_OPEN_PERMISSION,
-          deliveryTypes: ["none"],
-        });
-        if (
-          !iface ||
-          iface.metadata.ownerRef.kind !== "Capsule"
-        ) {
-          continue;
-        }
+        const iface = parseResolvedCapsuleUiSurfaceInterface(value, workspaceId);
+        if (!iface) continue;
         const capsuleId = iface.metadata.ownerRef.id;
         if (capsuleId) authorized.push({ interface: iface, capsuleId });
       }
