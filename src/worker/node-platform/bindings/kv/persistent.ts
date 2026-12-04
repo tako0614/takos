@@ -1,13 +1,15 @@
 import type { KvStoreBinding } from "../../../shared/types/bindings.ts";
 import { readJsonFile, writeJsonFile } from "../json-state.ts";
+import {
+  createLocalKvRecord,
+  isLocalKvRecordExpired,
+  type LocalKvPutOptions,
+  type LocalKvRecord,
+  projectLocalKvPage,
+  readLocalKvValue,
+} from "./record.ts";
 
-type KvRecord = {
-  value: string;
-  expiration?: number;
-  metadata?: unknown;
-};
-
-type KvState = Record<string, KvRecord>;
+type KvState = Record<string, LocalKvRecord>;
 
 export function createPersistentKvStoreBinding(
   filePath: string,
@@ -25,11 +27,11 @@ export function createPersistentKvStoreBinding(
     await writeJsonFile(filePath, cache);
   }
 
-  async function getRecord(key: string): Promise<KvRecord | null> {
+  async function getRecord(key: string): Promise<LocalKvRecord | null> {
     const state = await loadState();
     const record = state[key];
     if (!record) return null;
-    if (record.expiration && Date.now() >= record.expiration) {
+    if (isLocalKvRecordExpired(record)) {
       delete state[key];
       await flushState();
       return null;
@@ -45,19 +47,7 @@ export function createPersistentKvStoreBinding(
       const record = await getRecord(key);
       if (!record) return null;
 
-      const type = typeof arg === "string"
-        ? arg
-        : typeof arg === "object" && arg &&
-            "type" in (arg as Record<string, unknown>)
-        ? (arg as { type?: string }).type ?? "text"
-        : "text";
-
-      if (type === "json") return JSON.parse(record.value) as T;
-      if (type === "arrayBuffer") {
-        return new TextEncoder().encode(record.value).buffer;
-      }
-      if (type === "stream") return new Blob([record.value]).stream();
-      return record.value;
+      return readLocalKvValue<T>(record, arg);
     },
     async getWithMetadata<T = string>(key: string, arg?: unknown) {
       const record = await getRecord(key);
@@ -74,11 +64,7 @@ export function createPersistentKvStoreBinding(
     async put(
       key: string,
       value: string | ArrayBuffer | ReadableStream | ArrayBufferView,
-      options?: {
-        expirationTtl?: number;
-        expiration?: number;
-        metadata?: unknown;
-      },
+      options?: LocalKvPutOptions,
     ) {
       const state = await loadState();
       let text: string;
@@ -90,15 +76,7 @@ export function createPersistentKvStoreBinding(
         text = await new Response(value).text();
       }
 
-      state[key] = {
-        value: text,
-        expiration: options?.expiration
-          ? options.expiration * 1000
-          : options?.expirationTtl
-          ? Date.now() + options.expirationTtl * 1000
-          : undefined,
-        metadata: options?.metadata,
-      };
+      state[key] = createLocalKvRecord(text, options);
       await flushState();
     },
     async delete(key: string) {
@@ -118,23 +96,10 @@ export function createPersistentKvStoreBinding(
       const entries = Object.entries(state)
         .filter(([key, record]) =>
           key.startsWith(prefix) &&
-          !(record.expiration && Date.now() >= record.expiration)
+          !isLocalKvRecordExpired(record)
         )
         .sort(([a], [b]) => a.localeCompare(b));
-      const page = entries.slice(offset, offset + limit);
-      const nextOffset = offset + page.length;
-      return {
-        keys: page.map(([name, record]) => ({
-          name,
-          expiration: record.expiration
-            ? Math.floor(record.expiration / 1000)
-            : undefined,
-          metadata: record.metadata as Metadata,
-        })),
-        list_complete: nextOffset >= entries.length,
-        cursor: nextOffset >= entries.length ? "" : String(nextOffset),
-        cacheStatus: null,
-      };
+      return projectLocalKvPage<Metadata>(entries, offset, limit);
     },
   };
 
