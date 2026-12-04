@@ -53,21 +53,37 @@ export function buildPersistentRunActivityGroups(
   entries: ChatTimelineEntry[],
   runMetaById: ChatRunMetaMap,
 ): PersistentRunActivityGroup[] {
-  return buildRunActivityGroups(entries, runMetaById, {
-    includeActive: false,
-  });
+  return sortRunActivityGroups(
+    collectRunActivityGroups(entries, runMetaById, { includeActive: false }),
+  );
 }
 
 export function buildActiveRunActivityGroups(
   entries: ChatTimelineEntry[],
   runMetaById: ChatRunMetaMap,
 ): PersistentRunActivityGroup[] {
-  return buildRunActivityGroups(entries, runMetaById, {
-    includeActive: true,
-  }).filter((group) => isActiveRunStatus(group.status));
+  return sortRunActivityGroups(
+    collectRunActivityGroups(entries, runMetaById, { includeActive: true }),
+  ).filter((group) => isActiveRunStatus(group.status));
 }
 
-function buildRunActivityGroups(
+export function buildRunActivityProjection(
+  entries: ChatTimelineEntry[],
+  runMetaById: ChatRunMetaMap,
+) {
+  const groups = collectRunActivityGroups(entries, runMetaById, {
+    includeActive: true,
+  });
+  const persistent = sortRunActivityGroups(
+    groups.filter((group) => !isActiveRunStatus(group.status)),
+  );
+  const restoredActive = sortRunActivityGroups(groups).filter((group) =>
+    isActiveRunStatus(group.status)
+  );
+  return { persistent, restoredActive };
+}
+
+function collectRunActivityGroups(
   entries: ChatTimelineEntry[],
   runMetaById: ChatRunMetaMap,
   options: { includeActive: boolean },
@@ -105,10 +121,15 @@ function buildRunActivityGroups(
     });
   }
 
-  groups.sort((a, b) =>
+  return groups;
+}
+
+function sortRunActivityGroups(
+  groups: PersistentRunActivityGroup[],
+): PersistentRunActivityGroup[] {
+  return groups.sort((a, b) =>
     a.createdAt === b.createdAt
       ? a.runId.localeCompare(b.runId)
       : a.createdAt - b.createdAt
   );
-  return groups;
 }
