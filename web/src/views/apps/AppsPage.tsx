@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  onCleanup,
-  Show,
-} from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { type TranslationKey, useI18n } from "../../store/i18n.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
@@ -19,14 +12,12 @@ import {
   formatAppTypeLabel,
   getAppIconImageSrc,
   type RegisteredApp,
-  useRegisteredApps,
 } from "./registered-apps.ts";
-import {
-  type CapsuleServiceSummary,
-  type WorkspaceCapsule,
-  isInflightCapsule,
-  useWorkspaceCapsules,
+import type {
+  CapsuleServiceSummary,
+  WorkspaceCapsule,
 } from "./inflight-installs.ts";
+import { useAppsLauncher } from "./use-apps-launcher.ts";
 import type { CapsuleStatus } from "../../../../src/contracts/external/takosumi-capsule-status.ts";
 
 export interface AppsPageProps {
@@ -54,39 +45,17 @@ const INFLIGHT_STATUS_LABEL: Partial<
   stale: "installStatusStale",
 };
 
-const INFLIGHT_POLL_INTERVAL_MS = 5000;
-
 export function AppsPage(props: AppsPageProps) {
   const i18n = useI18n();
   const t = i18n.t;
-  const { apps, loading, error, fetchApps } = useRegisteredApps(
-    () => props.spaceId,
-  );
-  // Takosumi Capsule projections are the install/deployment truth. This stays
-  // fail-soft so a workspace without Accounts config keeps the plain launcher.
-  const { capsules, refetch: refetchCapsules } = useWorkspaceCapsules(
-    () => props.spaceId,
-  );
-  const inflightCapsules = createMemo(() =>
-    capsules().filter(isInflightCapsule),
-  );
-
-  // Poll while installs are in flight so "installing" rows resolve without a
-  // manual reload; the interval stops as soon as nothing is pending.
-  createEffect(() => {
-    if (inflightCapsules().length === 0) return;
-    const timer = setInterval(() => {
-      refetchCapsules();
-      void fetchApps();
-    }, INFLIGHT_POLL_INTERVAL_MS);
-    onCleanup(() => clearInterval(timer));
-  });
-  const workspaceCapsules = createMemo(() =>
-    capsules().filter(
-      (capsule) =>
-        capsule.services.length > 0 || !isInflightCapsule(capsule),
-    ),
-  );
+  const {
+    apps,
+    loading,
+    error,
+    retryApps,
+    inflightCapsules,
+    workspaceCapsules,
+  } = useAppsLauncher(() => props.spaceId);
 
   const appsCount = () => apps().length;
   const hasApps = () => appsCount() > 0;
@@ -157,7 +126,7 @@ export function AppsPage(props: AppsPageProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => void fetchApps()}
+                onClick={() => void retryApps()}
               >
                 {t("retry")}
               </Button>
@@ -337,10 +306,6 @@ export function AppsPage(props: AppsPageProps) {
               t={t}
               lang={i18n.lang}
               spaceId={props.spaceId}
-              onRemoved={() => {
-                refetchCapsules();
-                void fetchApps();
-              }}
             />
           </Show>
         </div>
@@ -362,7 +327,6 @@ function CapsulesSection(props: {
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   lang: string;
   spaceId: string;
-  onRemoved: () => void;
 }) {
   const totalServices = () =>
     props.capsules.reduce(
@@ -401,7 +365,6 @@ function CapsulesSection(props: {
               t={props.t}
               lang={props.lang}
               spaceId={props.spaceId}
-              onRemoved={props.onRemoved}
             />
           )}
         </For>
@@ -415,7 +378,6 @@ function CapsuleCard(props: {
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   lang: string;
   spaceId: string;
-  onRemoved: () => void;
 }) {
   const { confirm } = useConfirmDialog();
   const { showToast } = useToast();
