@@ -1,6 +1,7 @@
 import type {
   ObjectStoreBinding,
   ObjectStoreObject,
+  ObjectStoreObjectBody,
 } from "../../../shared/types/bindings.ts";
 
 export type LocalObjectStoreMultipartUpload = {
@@ -61,4 +62,62 @@ export function normalizeHttpMetadata(
     return Object.fromEntries(metadata.entries());
   }
   return { ...metadata };
+}
+
+export function createLocalObjectStoreObject({
+  key,
+  bytes,
+  blob,
+  size,
+  etag,
+  uploaded,
+  httpMetadata,
+  customMetadata,
+  storageClass,
+}: {
+  key: string;
+  bytes: ArrayBuffer;
+  blob: Blob;
+  size: number;
+  etag: string;
+  uploaded: Date;
+  httpMetadata: Record<string, string>;
+  customMetadata: Record<string, string>;
+  storageClass: string;
+}): ObjectStoreObjectBody {
+  return {
+    key,
+    version: "local",
+    size,
+    etag,
+    httpEtag: etag,
+    uploaded,
+    checksums: { toJSON: () => ({}) },
+    httpMetadata,
+    customMetadata,
+    storageClass,
+    range: undefined,
+    body: blob.stream(),
+    bodyUsed: false,
+    async arrayBuffer() {
+      return bytes.slice(0);
+    },
+    async bytes() {
+      return new Uint8Array(bytes.slice(0));
+    },
+    async text() {
+      return new TextDecoder().decode(bytes);
+    },
+    async json<T>() {
+      return JSON.parse(new TextDecoder().decode(bytes)) as T;
+    },
+    async blob() {
+      return blob;
+    },
+    writeHttpMetadata(headers: Headers) {
+      for (const [name, value] of Object.entries(httpMetadata)) {
+        headers.set(name, value);
+      }
+    },
+  };
 }
