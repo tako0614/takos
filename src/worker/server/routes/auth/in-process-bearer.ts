@@ -10,7 +10,7 @@ import { TAKOSUMI_ACCOUNTS_USERINFO_PATH } from
 import type { Env, User } from "../../../shared/types/index.ts";
 import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import { accounts, authIdentities, getDb } from "../../../infra/db/index.ts";
-import { textDate } from "../../../shared/utils/db-guards.ts";
+import { projectAccountUser } from "../../../application/services/identity/account-user-projection.ts";
 import { extractBearerToken } from "../../middleware/bearer-token-classification.ts";
 import { takosumiAppClaims } from "../../../application/services/identity/takosumi-app-claims.ts";
 import { provisionOidcUser } from "./provisioning.ts";
@@ -162,20 +162,7 @@ async function resolveSelfIssuedUser(input: {
 
   return {
     identityFound: true,
-    user: {
-      id: row.id,
-      principal_id: undefined,
-      email: row.email ?? "",
-      name: row.name,
-      username: row.slug,
-      principal_kind: "user",
-      bio: row.bio,
-      picture: row.picture,
-      trust_tier: row.trustTier,
-      setup_completed: row.setupCompleted,
-      created_at: textDate(row.createdAt),
-      updated_at: textDate(row.updatedAt),
-    },
+    user: projectAccountUser(row),
   };
 }
 
