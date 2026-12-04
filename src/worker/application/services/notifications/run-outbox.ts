@@ -9,6 +9,10 @@ import type {
 import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
 import { logError, logWarn } from "../../../shared/utils/logger.ts";
 import {
+  exactNotificationOutboxClaim,
+  requeueNotificationOutboxClaimValues,
+} from "./outbox-claim.ts";
+import {
   createRunTerminalNotification,
   type RunTerminalNotificationStatus,
 } from "./run-terminal.ts";
@@ -196,11 +200,11 @@ export async function dispatchRunNotificationOutbox(
           updatedAt: doneAt,
         })
         .where(
-          and(
-            eq(runNotificationOutbox.id, row.id),
-            eq(runNotificationOutbox.deliveryStatus, "dispatching"),
-            eq(runNotificationOutbox.claimToken, claimToken),
-            eq(runNotificationOutbox.claimedAt, claimedAt),
+          exactNotificationOutboxClaim(
+            runNotificationOutbox,
+            row.id,
+            claimToken,
+            claimedAt,
           ),
         );
       if (affectedRowCount(done) > 0) completed += 1;
@@ -213,19 +217,13 @@ export async function dispatchRunNotificationOutbox(
       try {
         await db
           .update(runNotificationOutbox)
-          .set({
-            deliveryStatus: "queued",
-            claimToken: null,
-            claimedAt: null,
-            lastError: String(error).slice(0, 2048),
-            updatedAt: new Date().toISOString(),
-          })
+          .set(requeueNotificationOutboxClaimValues(error))
           .where(
-            and(
-              eq(runNotificationOutbox.id, row.id),
-              eq(runNotificationOutbox.deliveryStatus, "dispatching"),
-              eq(runNotificationOutbox.claimToken, claimToken),
-              eq(runNotificationOutbox.claimedAt, claimedAt),
+            exactNotificationOutboxClaim(
+              runNotificationOutbox,
+              row.id,
+              claimToken,
+              claimedAt,
             ),
           );
       } catch (revertError) {

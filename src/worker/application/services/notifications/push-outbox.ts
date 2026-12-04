@@ -15,6 +15,10 @@ import {
 } from "../../../shared/types/index.ts";
 import { affectedRowCount } from "../../../shared/utils/affected-row-count.ts";
 import { logError, logWarn } from "../../../shared/utils/logger.ts";
+import {
+  exactNotificationOutboxClaim,
+  requeueNotificationOutboxClaimValues,
+} from "./outbox-claim.ts";
 
 export const NOTIFICATION_PUSH_OUTBOX_STALE_TRANSPORT_MS = 25 * 60 * 60 * 1000;
 
@@ -297,11 +301,11 @@ export async function dispatchNotificationPushOutbox(
           updatedAt: new Date().toISOString(),
         })
         .where(
-          and(
-            eq(notificationPushOutbox.notificationId, row.notificationId),
-            eq(notificationPushOutbox.deliveryStatus, "dispatching"),
-            eq(notificationPushOutbox.claimToken, claimToken),
-            eq(notificationPushOutbox.claimedAt, claimedAt),
+          exactNotificationOutboxClaim(
+            notificationPushOutbox,
+            row.notificationId,
+            claimToken,
+            claimedAt,
           ),
         );
       if (affectedRowCount(finalized) === 0) {
@@ -326,19 +330,13 @@ export async function dispatchNotificationPushOutbox(
       try {
         await db
           .update(notificationPushOutbox)
-          .set({
-            deliveryStatus: "queued",
-            claimToken: null,
-            claimedAt: null,
-            lastError: String(error).slice(0, 2048),
-            updatedAt: new Date().toISOString(),
-          })
+          .set(requeueNotificationOutboxClaimValues(error))
           .where(
-            and(
-              eq(notificationPushOutbox.notificationId, row.notificationId),
-              eq(notificationPushOutbox.deliveryStatus, "dispatching"),
-              eq(notificationPushOutbox.claimToken, claimToken),
-              eq(notificationPushOutbox.claimedAt, claimedAt),
+            exactNotificationOutboxClaim(
+              notificationPushOutbox,
+              row.notificationId,
+              claimToken,
+              claimedAt,
             ),
           );
       } catch (revertError) {
