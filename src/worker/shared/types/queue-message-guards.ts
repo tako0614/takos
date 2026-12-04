@@ -5,7 +5,7 @@ import {
   RUN_QUEUE_MESSAGE_VERSION,
 } from "./queue-messages.ts";
 import type {
-  IndexJobQueueMessage,
+  IncomingIndexJobQueueMessage,
   NotificationPushQueueMessage,
   RunQueueMessage,
 } from "./queue-messages.ts";
@@ -61,7 +61,7 @@ export function isValidRunQueueMessage(msg: unknown): msg is RunQueueMessage {
 
 export function isValidIndexJobQueueMessage(
   msg: unknown,
-): msg is IndexJobQueueMessage {
+): msg is IncomingIndexJobQueueMessage {
   if (!msg || typeof msg !== "object") return false;
   const m = msg as Record<string, unknown>;
   return (

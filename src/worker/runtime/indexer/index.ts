@@ -2,7 +2,6 @@
 // INDEX_QUEUE wiring; indexing implementations live in shared services.
 // Imported by the unified takos-worker entrypoint (src/runtime/worker/index.ts).
 import type { MessageQueueBatch } from "../../shared/types/bindings.ts";
-import type { IndexJobQueueMessage } from "../../shared/types/index.ts";
 import {
   INDEX_JOB_QUEUE_TYPES,
   isValidIndexJobQueueMessage,
@@ -81,7 +80,7 @@ const envGuard = createEnvGuard(validateIndexerEnv);
 
 export default {
   async queue(
-    batch: MessageQueueBatch<IndexJobQueueMessage>,
+    batch: MessageQueueBatch<unknown>,
     env: Env,
   ): Promise<void> {
     // Validate environment on first invocation (cached).

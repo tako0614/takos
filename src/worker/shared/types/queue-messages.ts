@@ -54,6 +54,11 @@ export interface IndexJobQueueMessage {
   timestamp: number;
 }
 
+/** Current and rolling-compatible v1 bodies accepted by the queue receiver. */
+export type IncomingIndexJobQueueMessage = Omit<IndexJobQueueMessage, "deliveryId"> & {
+  deliveryId?: IndexJobQueueMessage["deliveryId"];
+};
+
 export function indexJobDeliveryId(jobId: string): string {
   return `index-delivery:${jobId}`;
 }
