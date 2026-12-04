@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use reqwest::header::HeaderMap;
 use reqwest::StatusCode;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use takos_agent_engine::model::{
     ConversationMessage, ConversationRole, ModelInput, ModelOutput, ModelRunner, ModelUsage,
@@ -18,6 +18,8 @@ use crate::control_rpc::{ControlRpcClient, ToolDefinition, UsagePayload};
 use crate::usage::{estimate_tokens, UsageTracker};
 use crate::AppResult;
 
+mod openai_request;
+
 /// Default `OpenAI` Chat Completions endpoint. Centralised so the `mock-llm`
 /// feature can override it without editing the production code path.
 const DEFAULT_OPENAI_ENDPOINT: &str = "https://api.openai.com/v1/chat/completions";
@@ -25,10 +27,6 @@ const DEFAULT_OPENAI_ENDPOINT: &str = "https://api.openai.com/v1/chat/completion
 /// Connect + read timeout for the wrapper-owned outbound model transport.
 /// The engine calls this `ModelRunner`; it does not own a second HTTP timeout.
 const MODEL_HTTP_TIMEOUT: Duration = Duration::from_secs(120);
-/// Bound both provider cost and the amount of terminal text a single model
-/// response can manufacture. This wrapper currently has no run-level output
-/// token override, so the conservative cap is explicit on every request.
-const MODEL_MAX_COMPLETION_TOKENS: u32 = 8_192;
 const MODEL_MAX_RESPONSE_BODY_BYTES: usize = 4 * 1024 * 1024;
 // Keep the provider response contract at or below the Worker complete-run
 // validator. Reject before the engine executes any returned tool call so a
@@ -50,42 +48,6 @@ const MODEL_RETRY_BASE_DELAY: Duration = Duration::from_millis(100);
 const REPEATED_TOOL_FAILURE_THRESHOLD: usize = 2;
 const TOOL_RECOVERY_INSTRUCTION: &str = "A tool has returned the same failure repeatedly. Do not call any tools in this response. Answer the user's request directly from the available context. If the task truly cannot be completed without that tool, explain the limitation once instead of retrying it.";
 const UNAVAILABLE_TOOL_RECOVERY_INSTRUCTION: &str = "The previous response requested a tool that is not available in this runtime. Do not call any tools in this response. Answer the user's request directly from the available context. If the task truly requires an unavailable tool, explain the limitation once.";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum OpenAiCompletionLimitField {
-    MaxTokens,
-    MaxCompletionTokens,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct OpenAiModelCapabilities {
-    completion_limit_field: OpenAiCompletionLimitField,
-    supports_temperature: bool,
-}
-
-impl OpenAiModelCapabilities {
-    fn for_model(model: &str) -> Self {
-        let normalized = model
-            .rsplit('/')
-            .next()
-            .unwrap_or(model)
-            .to_ascii_lowercase();
-        if normalized == "gpt-5"
-            || normalized.starts_with("gpt-5-")
-            || normalized.starts_with("gpt-5.")
-        {
-            Self {
-                completion_limit_field: OpenAiCompletionLimitField::MaxCompletionTokens,
-                supports_temperature: false,
-            }
-        } else {
-            Self {
-                completion_limit_field: OpenAiCompletionLimitField::MaxTokens,
-                supports_temperature: true,
-            }
-        }
-    }
-}
 
 #[derive(Debug)]
 struct ProviderRequestError {
@@ -285,33 +247,6 @@ impl TakosModelRunner {
         self.model == "local-smoke"
     }
 
-    fn build_runner_prompt(input: &ModelInput) -> String {
-        let mut sections = Vec::new();
-        if !input.session_context.is_empty() {
-            sections.push(format!(
-                "Session Context:\n{}",
-                input.session_context.join("\n")
-            ));
-        }
-        if !input.memory_context.is_empty() {
-            sections.push(format!(
-                "Memory Context:\n{}",
-                input.memory_context.join("\n")
-            ));
-        }
-        // Current-turn tool exchanges are emitted as structured provider
-        // messages. The legacy summary remains useful for memory-aware
-        // embedders only when there is no native transcript to duplicate.
-        if input.turn_messages.is_empty() && !input.tool_context.is_empty() {
-            sections.push(format!("Tool Findings:\n{}", input.tool_context.join("\n")));
-        }
-        if let Some(plan) = &input.plan {
-            sections.push(format!("Plan:\n{plan}"));
-        }
-        sections.push(format!("User Message:\n{}", input.user_message));
-        sections.join("\n\n")
-    }
-
     fn local_smoke_response(&self, input: &ModelInput) -> AppResult<ModelOutput> {
         if input.tool_context.is_empty() {
             if let Some(spec) = input.user_message.strip_prefix("tool:") {
@@ -381,7 +316,13 @@ impl TakosModelRunner {
         input: &ModelInput,
         recovery_instruction: Option<&str>,
     ) -> AppResult<ModelOutput> {
-        let request = self.build_openai_request_with_recovery(input, recovery_instruction);
+        let request = openai_request::build_openai_request(
+            &self.model,
+            self.temperature,
+            &self.tools,
+            input,
+            recovery_instruction,
+        );
         let request_body = serde_json::to_vec(&request)
             .map_err(|err| io::Error::other(format!("failed to encode model request: {err}")))?;
         // One model invocation owns one provider idempotency key. Transport
@@ -524,88 +465,6 @@ impl TakosModelRunner {
 
         self.decode_openai_response(text)
             .map_err(|err| ProviderRequestError::permanent(err.to_string()))
-    }
-
-    #[cfg(test)]
-    fn build_openai_request(&self, input: &ModelInput) -> OpenAiChatCompletionRequest {
-        let recovery_instruction =
-            has_repeated_tool_failure(input).then_some(TOOL_RECOVERY_INSTRUCTION);
-        self.build_openai_request_with_recovery(input, recovery_instruction)
-    }
-
-    fn build_openai_request_with_recovery(
-        &self,
-        input: &ModelInput,
-        recovery_instruction: Option<&str>,
-    ) -> OpenAiChatCompletionRequest {
-        let force_final_answer = recovery_instruction.is_some();
-        let tools = if force_final_answer {
-            Vec::new()
-        } else {
-            self.tools
-                .iter()
-                .map(|tool| OpenAiToolDefinition {
-                    r#type: "function".to_string(),
-                    function: OpenAiToolSpec {
-                        name: tool.name.clone(),
-                        description: tool.description.clone(),
-                        parameters: tool.parameters.clone(),
-                    },
-                })
-                .collect::<Vec<_>>()
-        };
-        let tool_choice = if tools.is_empty() {
-            None
-        } else {
-            Some("auto".to_string())
-        };
-        let system_prompt = recovery_instruction.map_or_else(
-            || input.system_prompt.clone(),
-            |instruction| format!("{}\n\n{instruction}", input.system_prompt),
-        );
-
-        let mut messages =
-            Vec::with_capacity(input.conversation_history.len() + input.turn_messages.len() + 2);
-        messages.push(OpenAiRequestMessage::text("system", system_prompt));
-        messages.extend(
-            input
-                .conversation_history
-                .iter()
-                .map(OpenAiRequestMessage::from_conversation),
-        );
-        messages.push(OpenAiRequestMessage::text(
-            "user",
-            Self::build_runner_prompt(input),
-        ));
-        messages.extend(
-            input
-                .turn_messages
-                .iter()
-                .map(OpenAiRequestMessage::from_conversation),
-        );
-
-        let capabilities = OpenAiModelCapabilities::for_model(&self.model);
-        let (max_tokens, max_completion_tokens) = match capabilities.completion_limit_field {
-            OpenAiCompletionLimitField::MaxTokens => (Some(MODEL_MAX_COMPLETION_TOKENS), None),
-            OpenAiCompletionLimitField::MaxCompletionTokens => {
-                (None, Some(MODEL_MAX_COMPLETION_TOKENS))
-            }
-        };
-        let temperature = if capabilities.supports_temperature {
-            self.temperature
-        } else {
-            None
-        };
-
-        OpenAiChatCompletionRequest {
-            model: self.model.clone(),
-            temperature,
-            max_tokens,
-            max_completion_tokens,
-            messages,
-            tools,
-            tool_choice,
-        }
     }
 
     fn has_unavailable_tool_call(&self, output: &ModelOutput) -> bool {
@@ -984,121 +843,6 @@ fn flatten_message_content(content: Option<Value>) -> Option<String> {
     }
 }
 
-#[derive(Debug, Serialize)]
-struct OpenAiChatCompletionRequest {
-    model: String,
-    messages: Vec<OpenAiRequestMessage>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    max_tokens: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    max_completion_tokens: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    temperature: Option<f32>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    tools: Vec<OpenAiToolDefinition>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tool_choice: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-struct OpenAiRequestMessage {
-    role: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    tool_calls: Vec<OpenAiRequestToolCall>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tool_call_id: Option<String>,
-}
-
-impl OpenAiRequestMessage {
-    fn text(role: &str, content: String) -> Self {
-        Self {
-            role: role.to_string(),
-            content: Some(content),
-            tool_calls: Vec::new(),
-            tool_call_id: None,
-        }
-    }
-
-    fn from_conversation(message: &ConversationMessage) -> Self {
-        let role = match message.role {
-            ConversationRole::System => "system",
-            ConversationRole::User => "user",
-            ConversationRole::Assistant => "assistant",
-            ConversationRole::Tool if message.tool_call_id.is_none() => {
-                return Self::text(
-                    "user",
-                    format!("Historical tool result: {}", message.content),
-                );
-            }
-            ConversationRole::Tool => "tool",
-        };
-        Self {
-            role: role.to_string(),
-            content: (!message.content.is_empty()).then(|| message.content.clone()),
-            tool_calls: message
-                .tool_calls
-                .iter()
-                .map(OpenAiRequestToolCall::from_engine)
-                .collect(),
-            tool_call_id: message.tool_call_id.clone(),
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct OpenAiRequestToolCall {
-    id: String,
-    #[serde(rename = "type")]
-    r#type: String,
-    function: OpenAiRequestToolFunction,
-}
-
-impl OpenAiRequestToolCall {
-    fn from_engine(call: &ToolCallRequest) -> Self {
-        Self {
-            id: call.id.clone().unwrap_or_else(|| {
-                format!(
-                    "call-{}",
-                    crate::hash::fnv1a_hex(
-                        &serde_json::json!({
-                            "name": call.name,
-                            "arguments": call.arguments,
-                        })
-                        .to_string(),
-                    )
-                )
-            }),
-            r#type: "function".to_string(),
-            function: OpenAiRequestToolFunction {
-                name: call.name.clone(),
-                arguments: call.arguments.to_string(),
-            },
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct OpenAiRequestToolFunction {
-    name: String,
-    arguments: String,
-}
-
-#[derive(Debug, Serialize)]
-struct OpenAiToolDefinition {
-    #[serde(rename = "type")]
-    r#type: String,
-    function: OpenAiToolSpec,
-}
-
-#[derive(Debug, Serialize)]
-struct OpenAiToolSpec {
-    name: String,
-    description: String,
-    parameters: Value,
-}
-
 #[derive(Debug, Deserialize)]
 struct OpenAiChatCompletionResponse {
     choices: Vec<OpenAiChoice>,
@@ -1162,9 +906,9 @@ mod tests {
         conversation_wire_budget, is_openai_auth_failure, model_output_wire_budget,
         sanitize_api_keys, sanitize_provider_error_body, OpenAiRuntimeCredentialProvider,
         OpenAiRuntimeCredentials, TakosModelRunner, MODEL_MAX_ASSISTANT_CONTENT_BYTES,
-        MODEL_MAX_COMPLETION_TOKENS, MODEL_MAX_RESPONSE_BODY_BYTES, MODEL_MAX_TOOL_ARGUMENT_BYTES,
-        MODEL_MAX_TOOL_CALLS, MODEL_MAX_TOOL_CALL_ID_BYTES, MODEL_MAX_TOOL_NAME_BYTES,
-        MODEL_MAX_TURN_TRANSCRIPT_BYTES, TOOL_RECOVERY_INSTRUCTION, WORKER_MAX_TOOL_RESULT_BYTES,
+        MODEL_MAX_RESPONSE_BODY_BYTES, MODEL_MAX_TOOL_ARGUMENT_BYTES, MODEL_MAX_TOOL_CALLS,
+        MODEL_MAX_TOOL_CALL_ID_BYTES, MODEL_MAX_TOOL_NAME_BYTES, MODEL_MAX_TURN_TRANSCRIPT_BYTES,
+        TOOL_RECOVERY_INSTRUCTION, WORKER_MAX_TOOL_RESULT_BYTES,
     };
     use crate::control_rpc::ToolDefinition;
     use crate::usage::UsageTracker;
@@ -1240,6 +984,19 @@ mod tests {
         );
     }
 
+    fn request_body(runner: &TakosModelRunner, input: &ModelInput) -> Value {
+        let recovery_instruction =
+            super::has_repeated_tool_failure(input).then_some(TOOL_RECOVERY_INSTRUCTION);
+        let request = super::openai_request::build_openai_request(
+            &runner.model,
+            runner.temperature,
+            &runner.tools,
+            input,
+            recovery_instruction,
+        );
+        serde_json::to_value(request).expect("request must serialize")
+    }
+
     #[test]
     fn repeated_same_tool_failure_forces_a_tool_free_final_request() {
         let runner = TakosModelRunner::new_with_openai_api_keys(
@@ -1251,16 +1008,19 @@ mod tests {
         );
         let failure = "toolbox error=tool \"math\" is missing a capability descriptor".to_string();
 
-        let request = runner.build_openai_request(&model_input(vec![
-            failure.clone(),
-            "toolbox output={\"results\":[]}".to_string(),
-            failure,
-        ]));
+        let body = request_body(
+            &runner,
+            &model_input(vec![
+                failure.clone(),
+                "toolbox output={\"results\":[]}".to_string(),
+                failure,
+            ]),
+        );
 
-        assert!(request.tools.is_empty());
-        assert_eq!(request.tool_choice, None);
+        assert!(body.get("tools").is_none());
+        assert!(body.get("tool_choice").is_none());
         assert!(matches!(
-            request.messages[0].content.as_deref(),
+            body["messages"][0]["content"].as_str(),
             Some(value) if value.contains(TOOL_RECOVERY_INSTRUCTION)
         ));
     }
@@ -1285,12 +1045,12 @@ mod tests {
             })
             .collect();
 
-        let request = runner.build_openai_request(&input);
+        let body = request_body(&runner, &input);
 
-        assert!(request.tools.is_empty());
-        assert_eq!(request.tool_choice, None);
+        assert!(body.get("tools").is_none());
+        assert!(body.get("tool_choice").is_none());
         assert!(matches!(
-            request.messages[0].content.as_deref(),
+            body["messages"][0]["content"].as_str(),
             Some(value) if value.contains(TOOL_RECOVERY_INSTRUCTION)
         ));
     }
@@ -1301,7 +1061,15 @@ mod tests {
         input.session_context = vec!["recent session item".to_string()];
         input.memory_context = vec!["activated memory item".to_string()];
 
-        let legacy_prompt = TakosModelRunner::build_runner_prompt(&input);
+        let runner = TakosModelRunner::new_with_openai_api_keys(
+            "gateway-model",
+            None,
+            Vec::new(),
+            Vec::new(),
+            Arc::new(UsageTracker::default()),
+        );
+        let legacy_body = request_body(&runner, &input);
+        let legacy_prompt = legacy_body["messages"][1]["content"].as_str().unwrap();
         assert!(legacy_prompt.contains("Session Context:\nrecent session item"));
         assert!(legacy_prompt.contains("Memory Context:\nactivated memory item"));
         assert!(legacy_prompt.contains("Tool Findings:\nlegacy tool summary"));
@@ -1312,7 +1080,8 @@ mod tests {
             tool_call_id: Some("call-1".to_string()),
             tool_calls: Vec::new(),
         });
-        let native_prompt = TakosModelRunner::build_runner_prompt(&input);
+        let native_body = request_body(&runner, &input);
+        let native_prompt = native_body["messages"][1]["content"].as_str().unwrap();
         assert!(native_prompt.contains("Session Context:\nrecent session item"));
         assert!(native_prompt.contains("Memory Context:\nactivated memory item"));
         assert!(!native_prompt.contains("legacy tool summary"));
@@ -1328,14 +1097,15 @@ mod tests {
             Arc::new(UsageTracker::default()),
         );
 
-        let request = runner.build_openai_request(&model_input(vec![
-            "toolbox error=temporary upstream failure".to_string(),
-        ]));
+        let body = request_body(
+            &runner,
+            &model_input(vec!["toolbox error=temporary upstream failure".to_string()]),
+        );
 
-        assert_eq!(request.tools.len(), 1);
-        assert_eq!(request.tool_choice.as_deref(), Some("auto"));
+        assert_eq!(body["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(body["tool_choice"], "auto");
         assert!(matches!(
-            request.messages[0].content.as_deref(),
+            body["messages"][0]["content"].as_str(),
             Some(value) if !value.contains(TOOL_RECOVERY_INSTRUCTION)
         ));
     }
@@ -1350,14 +1120,10 @@ mod tests {
             Arc::new(UsageTracker::default()),
         );
 
-        let request = runner.build_openai_request(&model_input(Vec::new()));
-        let body = serde_json::to_value(request).expect("request must serialize");
+        let body = request_body(&runner, &model_input(Vec::new()));
 
         assert_eq!(body["model"], "gpt-5.5");
-        assert_eq!(
-            body["max_completion_tokens"],
-            json!(MODEL_MAX_COMPLETION_TOKENS)
-        );
+        assert_eq!(body["max_completion_tokens"], json!(8_192));
         assert!(body.get("max_tokens").is_none());
         assert!(body.get("temperature").is_none());
     }
@@ -1373,11 +1139,10 @@ mod tests {
             Some("https://gateway.example.test/v1/chat/completions".to_string()),
         );
 
-        let request = runner.build_openai_request(&model_input(Vec::new()));
-        let body = serde_json::to_value(request).expect("request must serialize");
+        let body = request_body(&runner, &model_input(Vec::new()));
 
         assert_eq!(body["model"], "deepseek/chat");
-        assert_eq!(body["max_tokens"], json!(MODEL_MAX_COMPLETION_TOKENS));
+        assert_eq!(body["max_tokens"], json!(8_192));
         assert!(body.get("max_completion_tokens").is_none());
         assert_eq!(body["temperature"], json!(0.5));
     }
