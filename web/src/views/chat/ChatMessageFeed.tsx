@@ -10,8 +10,7 @@ import { MessageBubble } from "./MessageBubble.tsx";
 import { MarkdownRenderer } from "./MarkdownRenderer.tsx";
 import { SessionDiffPanel } from "./SessionDiffPanel.tsx";
 import {
-  buildActiveRunActivityGroups,
-  buildPersistentRunActivityGroups,
+  buildRunActivityProjection,
   type PersistentRunActivityGroup,
 } from "./run-activity.ts";
 import { compareFeedItems } from "./feed-order.ts";
@@ -301,18 +300,11 @@ export function ChatMessageFeed(props: ChatMessageFeedProps) {
     return Array.from(messageMap.values());
   });
 
-  const persistentRunActivity = createMemo(() =>
-    buildPersistentRunActivityGroups(
-      props.timelineEntries,
-      props.runMetaById,
-    )
+  const runActivity = createMemo(() =>
+    buildRunActivityProjection(props.timelineEntries, props.runMetaById)
   );
-  const restoredActiveRunActivity = createMemo(() =>
-    buildActiveRunActivityGroups(
-      props.timelineEntries,
-      props.runMetaById,
-    )
-  );
+  const persistentRunActivity = () => runActivity().persistent;
+  const restoredActiveRunActivity = () => runActivity().restoredActive;
 
   const feedItems = createMemo(() => {
     const items: Array<
