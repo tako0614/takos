@@ -319,6 +319,33 @@ function installPlanCapsuleRecord(
   };
 }
 
+function decodeReviewablePlanRun(
+  response: InstallableAppUpstreamResponse,
+  { kind, planRunId, workspaceId, capsuleId, sourceId }: {
+    kind: "install" | "revision";
+    planRunId: string;
+    workspaceId: string | undefined;
+    capsuleId: string;
+    sourceId: string;
+  },
+): Record<string, unknown> {
+  const run = readRecord(response.body?.run);
+  if (!run) throw new Error("canonical Run response is missing run");
+  if (readString(run.id) !== planRunId) {
+    throw new Error(`canonical Run reference does not match ${kind} plan`);
+  }
+  if (workspaceId && readString(run.workspaceId) !== workspaceId) {
+    throw new Error("canonical Run belongs to another Workspace");
+  }
+  if (readString(run.capsuleId) !== capsuleId) {
+    throw new Error("canonical Run belongs to another Capsule");
+  }
+  if (run.sourceId !== undefined && readString(run.sourceId) !== sourceId) {
+    throw new Error("canonical Run belongs to another Source");
+  }
+  return run;
+}
+
 async function reviewInstallPlanRun(
   response: InstallableAppUpstreamResponse,
   initialStatus: number,
@@ -345,20 +372,13 @@ async function reviewInstallPlanRun(
     config,
   );
   if (runResponse.status >= 400) return runResponse;
-  const run = readRecord(runResponse.body?.run);
-  if (!run) throw new Error("canonical Run response is missing run");
-  if (readString(run.id) !== planRunId) {
-    throw new Error("canonical Run reference does not match install plan");
-  }
-  if (workspaceId && readString(run.workspaceId) !== workspaceId) {
-    throw new Error("canonical Run belongs to another Workspace");
-  }
-  if (readString(run.capsuleId) !== capsuleId) {
-    throw new Error("canonical Run belongs to another Capsule");
-  }
-  if (run.sourceId !== undefined && readString(run.sourceId) !== sourceId) {
-    throw new Error("canonical Run belongs to another Source");
-  }
+  const run = decodeReviewablePlanRun(runResponse, {
+    kind: "install",
+    planRunId,
+    workspaceId,
+    capsuleId,
+    sourceId,
+  });
   const sourceSnapshotId = readString(plan.sourceSnapshotId);
   if (
     sourceSnapshotId &&
@@ -536,20 +556,13 @@ async function reviewRevisionPlanRun(
     config,
   );
   if (runResponse.status >= 400) return runResponse;
-  const run = readRecord(runResponse.body?.run);
-  if (!run) throw new Error("canonical Run response is missing run");
-  if (readString(run.id) !== planRunId) {
-    throw new Error("canonical Run reference does not match revision plan");
-  }
-  if (workspaceId && readString(run.workspaceId) !== workspaceId) {
-    throw new Error("canonical Run belongs to another Workspace");
-  }
-  if (readString(run.capsuleId) !== capsuleId) {
-    throw new Error("canonical Run belongs to another Capsule");
-  }
-  if (run.sourceId !== undefined && readString(run.sourceId) !== sourceId) {
-    throw new Error("canonical Run belongs to another Source");
-  }
+  const run = decodeReviewablePlanRun(runResponse, {
+    kind: "revision",
+    planRunId,
+    workspaceId,
+    capsuleId,
+    sourceId,
+  });
   return {
     status: initialStatus,
     body: {
