@@ -28,6 +28,7 @@ import { resolveRuntimeInterfaceAuthorization } from "../../../application/servi
 import { fetchAuthorizedRuntimeInterfaces } from "../../../application/services/platform/runtime-interface-client.ts";
 import {
   projectAuthorizedFileHandler,
+  rankAuthorizedFileHandlers,
   type AuthorizedFileHandler,
 } from "../../../application/services/platform/runtime-interface-profiles.ts";
 import {
@@ -124,43 +125,11 @@ const app = new Hono<SpaceAccessRouteEnv>()
           (handler): handler is AuthorizedFileHandler => handler !== null,
         );
 
-      // filter: mime と ext のいずれかが指定されたら、そのいずれかにマッチするものを残す
-      const filtered = projected.filter((p) => {
-        const matchesMime = normalizedMime
-          ? p.mimeTypes.includes(normalizedMime)
-          : false;
-        const matchesExt = normalizedExt
-          ? p.extensions.includes(normalizedExt)
-          : false;
-        if (normalizedMime && normalizedExt) {
-          return matchesMime || matchesExt;
-        } else if (normalizedMime) {
-          return matchesMime;
-        } else if (normalizedExt) {
-          return matchesExt;
-        }
-        return true;
-      });
-
-      // rank: 0 = 完全一致 (両方マッチ), 1 = mime 一致, 2 = ext 一致, 3 = filter 無し
-      const ranked = filtered.map((p) => {
-        let rank = 3;
-        if (normalizedMime && normalizedExt) {
-          const mimeOk = p.mimeTypes.includes(normalizedMime);
-          const extOk = p.extensions.includes(normalizedExt);
-          if (mimeOk && extOk) rank = 0;
-          else if (mimeOk) rank = 1;
-          else if (extOk) rank = 2;
-        } else if (normalizedMime) {
-          rank = 1;
-        } else if (normalizedExt) {
-          rank = 2;
-        }
-        return { ...p, rank };
-      });
-
-      // sort: rank ASC, idx ASC (declaration order tie-break)
-      ranked.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+      const ranked = rankAuthorizedFileHandlers(
+        projected,
+        normalizedMime,
+        normalizedExt,
+      );
 
       return c.json({
         handlers: ranked.map((p) => ({
