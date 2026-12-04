@@ -7,10 +7,12 @@ import { resolveFeaturedAppCatalogStatus } from "./featured-app-resolution.ts";
 
 export {
   clearFeaturedAppCatalogCache,
-  clearFeaturedAppCatalogEntries,
   invalidateCatalogCache,
-  saveFeaturedAppCatalogEntries,
 } from "./catalog-store.ts";
+export {
+  clearFeaturedAppCatalogEntries,
+  saveFeaturedAppCatalogEntries,
+} from "./catalog-write.ts";
 
 export {
   featuredAppCatalogDeps,
