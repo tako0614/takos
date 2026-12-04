@@ -1,9 +1,5 @@
 import type { ToolContext } from "./tool-definitions.ts";
-import type { Env } from "../../shared/types/index.ts";
-import type {
-  ObjectStoreBinding,
-  SqlDatabaseBinding,
-} from "../../shared/types/bindings.ts";
+import type { SqlDatabaseBinding } from "../../shared/types/bindings.ts";
 import { createToolResolver, type ToolResolverOptions } from "./resolver.ts";
 import { resolveAllowedCapabilities } from "../services/platform/capabilities.ts";
 import { ToolExecutor } from "./executor.ts";
@@ -19,22 +15,31 @@ export function collectSideEffectToolNames(
     .map((tool) => tool.name);
 }
 
-export async function createToolExecutor(
-  env: Env,
-  db: SqlDatabaseBinding,
-  storage: ObjectStoreBinding | undefined,
-  spaceId: string,
-  threadId: string,
-  runId: string,
-  userId: string,
+type ToolExecutorSetupInput = Pick<
+  ToolContext,
+  "env" | "db" | "spaceId" | "threadId" | "runId" | "userId"
+> & {
+  storage: ToolContext["storage"];
   loadExtraDescriptors: (
     db: SqlDatabaseBinding,
     spaceId: string,
-  ) => Promise<CapabilityDescriptor[]>,
-  options?: ToolResolverOptions,
-  toolExecutionTimeoutMs?: number,
-  runAbortSignal?: AbortSignal,
-): Promise<ToolExecutor> {
+  ) => Promise<CapabilityDescriptor[]>;
+  options?: ToolResolverOptions;
+  runAbortSignal?: AbortSignal;
+};
+
+export async function createToolExecutor({
+  env,
+  db,
+  storage,
+  spaceId,
+  threadId,
+  runId,
+  userId,
+  loadExtraDescriptors,
+  options,
+  runAbortSignal,
+}: ToolExecutorSetupInput): Promise<ToolExecutor> {
   const { ctx, allowed } = await resolveAllowedCapabilities({
     db,
     spaceId,
@@ -62,12 +67,7 @@ export async function createToolExecutor(
     abortSignal: runAbortSignal,
   };
 
-  const executor = new ToolExecutor(
-    resolver,
-    context,
-    undefined,
-    toolExecutionTimeoutMs,
-  );
+  const executor = new ToolExecutor(resolver, context);
   // Activate the in-run idempotency guard for side-effecting tools: register the
   // set of tool names whose definition declares `side_effects: true`. Combined
   // with `this.db` (set from context in the ToolExecutor constructor), this makes
