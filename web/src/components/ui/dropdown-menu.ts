@@ -118,3 +118,60 @@ export function activateDropdownMenuItem(options: {
   options.getTrigger()?.focus();
   options.action();
 }
+
+export function createDropdownDismissal(options: {
+  isOpen: () => boolean;
+  getContainer: () => HTMLElement | undefined;
+  getTrigger: () => HTMLElement | undefined;
+  close: () => void;
+}) {
+  let pointerDownInside = false;
+
+  function listen() {
+    const handlePointerDown = (event: PointerEvent) => {
+      // Reading the event target can synchronously replace the menu.
+      if (
+        options.getContainer() &&
+        event.target instanceof Node &&
+        options.getContainer()!.contains(event.target)
+      ) {
+        pointerDownInside = true;
+      } else {
+        pointerDownInside = false;
+        options.close();
+      }
+    };
+    const clearPointer = () => {
+      pointerDownInside = false;
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (isImeComposing(event) || event.key !== "Escape") return;
+      event.preventDefault();
+      options.close();
+      options.getTrigger()?.focus();
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("pointerup", clearPointer);
+    document.addEventListener("pointercancel", clearPointer);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      clearPointer();
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerup", clearPointer);
+      document.removeEventListener("pointercancel", clearPointer);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }
+
+  function onFocusOut(event: FocusEvent) {
+    if (
+      options.isOpen() &&
+      shouldCloseOnFocusOut(event, options.getContainer(), pointerDownInside)
+    ) {
+      options.close();
+    }
+  }
+
+  return { listen, onFocusOut };
+}

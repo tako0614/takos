@@ -8,7 +8,7 @@ import {
   handleMenuTriggerKeyDown,
   type MenuFocusTarget,
   shouldCloseOnFocusOut,
-} from "./storage-new-dropdown-menu.ts";
+} from "../../components/ui/dropdown-menu.ts";
 
 interface StorageNewDropdownProps {
   onNewFolder: () => void;

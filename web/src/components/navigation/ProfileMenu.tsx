@@ -3,12 +3,12 @@ import { Icons } from "../../lib/Icons.tsx";
 import { useI18n } from "../../store/i18n.ts";
 import {
   activateDropdownMenuItem,
+  createDropdownDismissal,
   focusDropdownMenuItem,
   handleDropdownMenuKeyDown,
   handleMenuTriggerKeyDown,
   type MenuFocusTarget,
-  shouldCloseOnFocusOut,
-} from "../../views/storage/storage-new-dropdown-menu.ts";
+} from "../ui/dropdown-menu.ts";
 import { useSidebarCallbacks } from "./SidebarContext.tsx";
 import type { User } from "../../types/index.ts";
 
@@ -32,7 +32,6 @@ export function ProfileMenu(props: ProfileMenuProps) {
   let triggerRef: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
   let pendingFocusTarget: MenuFocusTarget | null = null;
-  let pointerDownInside = false;
 
   const closeMenu = () => {
     pendingFocusTarget = null;
@@ -44,6 +43,13 @@ export function ProfileMenu(props: ProfileMenuProps) {
     setShowProfileMenu(true);
   };
 
+  const dismissal = createDropdownDismissal({
+    isOpen: showProfileMenu,
+    getContainer: () => containerRef,
+    getTrigger: () => triggerRef,
+    close: closeMenu,
+  });
+
   createEffect(() => {
     if (!showProfileMenu()) return;
     if (pendingFocusTarget) {
@@ -51,40 +57,7 @@ export function ProfileMenu(props: ProfileMenuProps) {
       pendingFocusTarget = null;
       queueMicrotask(() => focusDropdownMenuItem(menuRef, target));
     }
-    const handlePointerDown = (e: PointerEvent) => {
-      if (
-        containerRef &&
-        e.target instanceof Node &&
-        containerRef.contains(e.target)
-      ) {
-        pointerDownInside = true;
-      } else {
-        pointerDownInside = false;
-        closeMenu();
-      }
-    };
-    const clearPointer = () => {
-      pointerDownInside = false;
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeMenu();
-        triggerRef?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("pointerup", clearPointer);
-    document.addEventListener("pointercancel", clearPointer);
-    document.addEventListener("keydown", handleEscape);
-    onCleanup(() => {
-      pointerDownInside = false;
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("pointerup", clearPointer);
-      document.removeEventListener("pointercancel", clearPointer);
-      document.removeEventListener("keydown", handleEscape);
-    });
+    onCleanup(dismissal.listen());
   });
 
   return (
@@ -100,14 +73,7 @@ export function ProfileMenu(props: ProfileMenuProps) {
           triggerRef?.focus();
         }
       }}
-      onFocusOut={(e) => {
-        if (
-          showProfileMenu() &&
-          shouldCloseOnFocusOut(e, containerRef, pointerDownInside)
-        ) {
-          closeMenu();
-        }
-      }}
+      onFocusOut={dismissal.onFocusOut}
     >
       <button
         ref={triggerRef}
