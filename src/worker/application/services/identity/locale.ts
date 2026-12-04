@@ -5,8 +5,7 @@ import {
   getDb,
   type SqlDatabaseLike,
 } from "../../../infra/db/index.ts";
-import { isSkillLocale } from "../skills/managed-skills.ts";
-import type { SkillLocale } from "../skills/skill-contracts.ts";
+import { isSkillLocale, type SkillLocale } from "../skills/skill-contracts.ts";
 
 export const localeDeps = {
   getDb,
