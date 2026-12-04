@@ -4,11 +4,13 @@ import {
   createMcpRegistrySource,
   deleteMcpRegistrySource,
   listMcpRegistrySources,
-  searchMcpRegistrySources,
-  updateMcpRegistrySource,
-  type McpRegistrySearchCandidate,
   type McpRegistrySourceRecord,
-} from "../../../application/services/platform/mcp.ts";
+  updateMcpRegistrySource,
+} from "../../../application/services/platform/mcp/registry-source-store.ts";
+import {
+  type McpRegistrySearchCandidate,
+  searchMcpRegistrySources,
+} from "../../../application/services/platform/mcp/registry-sources.ts";
 import { NotFoundError } from "@takos/worker-platform-utils/errors";
 import { spaceAccess, type SpaceAccessRouteEnv } from "../route-auth.ts";
 import { ok } from "../response-utils.ts";
