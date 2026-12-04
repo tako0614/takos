@@ -7,8 +7,8 @@
  * mcp_remove_server - Remove a registered MCP server
  */
 
-import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import { bindToolFamily } from "./define-tools.ts";
 import {
   deleteMcpServer,
   listMcpServers,
@@ -18,44 +18,16 @@ import {
 import { getDb, mcpServers } from "../../../infra/db/index.ts";
 import { and, eq } from "drizzle-orm";
 
+export {
+  MCP_ADD_SERVER,
+  MCP_LIST_SERVERS,
+  MCP_REMOVE_SERVER,
+  MCP_UPDATE_SERVER,
+} from "./define-tools.ts";
+
 // ---------------------------------------------------------------------------
 // mcp_add_server
 // ---------------------------------------------------------------------------
-
-export const MCP_ADD_SERVER: ToolDefinition = {
-  name: "mcp_add_server",
-  description:
-    "Register an external MCP (Model Context Protocol) server so its tools become available in this Workspace. " +
-    "If the server requires OAuth authentication, this tool will return an auth_url that the user must visit to grant access. " +
-    "After authorization, the user must review and enable each external tool in Connections before the agent can use it.",
-  category: "mcp",
-  namespace: "mcp",
-  family: "mcp.manage",
-  risk_level: "medium",
-  side_effects: true,
-  required_capabilities: ["egress.http"],
-  tool_class: "space_mapped",
-  operation_id: "mcp_server.create",
-  parameters: {
-    type: "object",
-    properties: {
-      url: {
-        type: "string",
-        description: "The base URL of the MCP server (must be HTTPS)",
-      },
-      name: {
-        type: "string",
-        description:
-          "A short identifier for this server (alphanumeric + underscore, max 64 chars)",
-      },
-      scope: {
-        type: "string",
-        description: "Optional OAuth scope(s) to request (space-separated)",
-      },
-    },
-    required: ["url", "name"],
-  },
-};
 
 export const mcpAddServerHandler: ToolHandler = async (args, context) => {
   const url = args.url as string;
@@ -85,24 +57,6 @@ export const mcpAddServerHandler: ToolHandler = async (args, context) => {
 // ---------------------------------------------------------------------------
 // mcp_list_servers
 // ---------------------------------------------------------------------------
-
-export const MCP_LIST_SERVERS: ToolDefinition = {
-  name: "mcp_list_servers",
-  description:
-    "List all registered MCP servers for this Workspace, including their status.",
-  category: "mcp",
-  namespace: "mcp",
-  family: "mcp.manage",
-  risk_level: "none",
-  side_effects: false,
-  tool_class: "space_mapped",
-  operation_id: "mcp_server.list",
-  parameters: {
-    type: "object",
-    properties: {},
-    required: [],
-  },
-};
 
 export const mcpListServersHandler: ToolHandler = async (_args, context) => {
   const servers = await listMcpServers(context.db, context.spaceId);
@@ -135,28 +89,6 @@ export const mcpListServersHandler: ToolHandler = async (_args, context) => {
 // ---------------------------------------------------------------------------
 // mcp_remove_server
 // ---------------------------------------------------------------------------
-
-export const MCP_REMOVE_SERVER: ToolDefinition = {
-  name: "mcp_remove_server",
-  description: "Remove a registered MCP server from this Workspace by id.",
-  category: "mcp",
-  namespace: "mcp",
-  family: "mcp.manage",
-  risk_level: "medium",
-  side_effects: true,
-  tool_class: "space_mapped",
-  operation_id: "mcp_server.delete",
-  parameters: {
-    type: "object",
-    properties: {
-      id: {
-        type: "string",
-        description: "MCP server id",
-      },
-    },
-    required: ["id"],
-  },
-};
 
 export const mcpRemoveServerHandler: ToolHandler = async (args, context) => {
   const id = typeof args.id === "string" ? args.id.trim() : "";
@@ -200,36 +132,6 @@ export const mcpRemoveServerHandler: ToolHandler = async (args, context) => {
 // ---------------------------------------------------------------------------
 // mcp_update_server
 // ---------------------------------------------------------------------------
-
-export const MCP_UPDATE_SERVER: ToolDefinition = {
-  name: "mcp_update_server",
-  description: "Rename or enable/disable a registered MCP server.",
-  category: "mcp",
-  namespace: "mcp",
-  family: "mcp.manage",
-  risk_level: "medium",
-  side_effects: true,
-  tool_class: "space_mapped",
-  operation_id: "mcp_server.update",
-  parameters: {
-    type: "object",
-    properties: {
-      id: {
-        type: "string",
-        description: "MCP server ID",
-      },
-      name: {
-        type: "string",
-        description: "Optional new server name",
-      },
-      enabled: {
-        type: "boolean",
-        description: "Optional enabled status",
-      },
-    },
-    required: ["id"],
-  },
-};
 
 export const mcpUpdateServerHandler: ToolHandler = async (args, context) => {
   const serverId = String(args.id || "").trim();
@@ -276,9 +178,9 @@ export const mcpUpdateServerHandler: ToolHandler = async (args, context) => {
 // Exports
 // ---------------------------------------------------------------------------
 
-export const { tools: MCP_TOOLS, handlers: MCP_HANDLERS } = defineTools([
-  [MCP_ADD_SERVER, mcpAddServerHandler],
-  [MCP_LIST_SERVERS, mcpListServersHandler],
-  [MCP_UPDATE_SERVER, mcpUpdateServerHandler],
-  [MCP_REMOVE_SERVER, mcpRemoveServerHandler],
-]);
+export const { tools: MCP_TOOLS, handlers: MCP_HANDLERS } = bindToolFamily("mcp", {
+  MCP_ADD_SERVER: mcpAddServerHandler,
+  MCP_LIST_SERVERS: mcpListServersHandler,
+  MCP_UPDATE_SERVER: mcpUpdateServerHandler,
+  MCP_REMOVE_SERVER: mcpRemoveServerHandler,
+});

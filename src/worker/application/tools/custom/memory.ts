@@ -1,5 +1,5 @@
-import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import { bindToolFamily } from "./define-tools.ts";
 import type {
   MemoryType,
   ReminderPriority,
@@ -12,108 +12,7 @@ import {
   searchMemories,
 } from "../../services/memory/memories.ts";
 
-export const REMEMBER: ToolDefinition = {
-  name: "remember",
-  description:
-    "Store important information in memory for future reference. Use this to save facts, procedures, or experiences that should be remembered.",
-  category: "memory",
-  namespace: "memory",
-  family: "memory.core",
-  risk_level: "none",
-  side_effects: true,
-  parameters: {
-    type: "object",
-    properties: {
-      content: {
-        type: "string",
-        description: "The information to remember",
-      },
-      type: {
-        type: "string",
-        description:
-          'Memory type: "episode" (experiences/events), "semantic" (facts/knowledge), "procedural" (methods/preferences)',
-        enum: ["episode", "semantic", "procedural"],
-      },
-      importance: {
-        type: "number",
-        description: "Importance score from 0 to 1 (optional, default: 0.5)",
-      },
-      category: {
-        type: "string",
-        description:
-          'Category for organization (optional, e.g., "project", "user", "workflow")',
-      },
-    },
-    required: ["content", "type"],
-  },
-};
-
-export const RECALL: ToolDefinition = {
-  name: "recall",
-  description:
-    "Search memories for relevant information. Returns matching memories based on query.",
-  category: "memory",
-  namespace: "memory",
-  family: "memory.core",
-  risk_level: "none",
-  side_effects: false,
-  parameters: {
-    type: "object",
-    properties: {
-      query: {
-        type: "string",
-        description: "Search query to find relevant memories",
-      },
-      type: {
-        type: "string",
-        description: "Filter by memory type (optional)",
-        enum: ["episode", "semantic", "procedural"],
-      },
-      limit: {
-        type: "number",
-        description: "Maximum number of results (optional, default: 10)",
-      },
-    },
-    required: ["query"],
-  },
-};
-
-export const SET_REMINDER: ToolDefinition = {
-  name: "set_reminder",
-  description:
-    "Create a reminder record for the user to review later. This stores the trigger metadata but does not promise automatic notification or condition evaluation.",
-  category: "memory",
-  namespace: "memory",
-  family: "memory.core",
-  risk_level: "none",
-  side_effects: true,
-  parameters: {
-    type: "object",
-    properties: {
-      content: {
-        type: "string",
-        description: "What to remind about",
-      },
-      trigger_type: {
-        type: "string",
-        description:
-          'When to trigger: "time" (at specific time), "condition" (when condition is met), "context" (when topic comes up)',
-        enum: ["time", "condition", "context"],
-      },
-      trigger_value: {
-        type: "string",
-        description:
-          "Trigger details - ISO timestamp for time, condition description, or context keywords",
-      },
-      priority: {
-        type: "string",
-        description: 'Priority level (optional, default: "normal")',
-        enum: ["low", "normal", "high", "critical"],
-      },
-    },
-    required: ["content", "trigger_type", "trigger_value"],
-  },
-};
+export { REMEMBER, RECALL, SET_REMINDER } from "./define-tools.ts";
 
 const MAX_MEMORY_CONTENT_SIZE = 100_000; // 100KB max per memory entry
 const MAX_MEMORY_CATEGORY_SIZE = 1000; // 1000 chars max for category
@@ -229,8 +128,8 @@ export const setReminderHandler: ToolHandler = async (args, context) => {
   return `Reminder set (${priority}): "${content}" - ${triggerDescription}`;
 };
 
-export const { tools: MEMORY_TOOLS, handlers: MEMORY_HANDLERS } = defineTools([
-  [REMEMBER, rememberHandler],
-  [RECALL, recallHandler],
-  [SET_REMINDER, setReminderHandler],
-]);
+export const { tools: MEMORY_TOOLS, handlers: MEMORY_HANDLERS } = bindToolFamily("memory", {
+  REMEMBER: rememberHandler,
+  RECALL: recallHandler,
+  SET_REMINDER: setReminderHandler,
+});

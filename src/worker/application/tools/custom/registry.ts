@@ -1,5 +1,5 @@
 import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { mergeDefinedTools } from "./define-tools.ts";
+import { CUSTOM_TOOLS, mergeToolFamilies } from "./define-tools.ts";
 import { MEMORY_HANDLERS, MEMORY_TOOLS } from "./memory.ts";
 import { INFO_UNIT_HANDLERS, INFO_UNIT_TOOLS } from "./info-unit.ts";
 import { WEB_HANDLERS, WEB_TOOLS } from "./web.ts";
@@ -19,29 +19,28 @@ import {
   CHAT_ATTACHMENT_HANDLERS,
   CHAT_ATTACHMENT_TOOLS,
 } from "./chat-attachment.ts";
-import { applyCustomToolPolicyMetadata } from "../tool-policy.ts";
 
-// Static control-plane custom tool registry.
-// Skill tools stay in this registry so they can be managed and still be
-// default-injected into the agent-visible custom tool surface. Each group is a
-// `{ tools, handlers }` pair derived from one source list (see defineTools), so
-// the tool array and handler map can never drift out of sync.
-const { tools: RAW_CUSTOM_TOOLS, handlers: CUSTOM_HANDLERS_MAP } =
-  mergeDefinedTools([
-    { tools: MEMORY_TOOLS, handlers: MEMORY_HANDLERS },
-    { tools: INFO_UNIT_TOOLS, handlers: INFO_UNIT_HANDLERS },
-    { tools: WEB_TOOLS, handlers: WEB_HANDLERS },
-    { tools: ARTIFACT_TOOLS, handlers: ARTIFACT_HANDLERS },
-    { tools: AGENT_TOOLS, handlers: AGENT_HANDLERS },
-    { tools: MCP_TOOLS, handlers: MCP_HANDLERS },
-    { tools: WORKSPACE_SKILL_TOOLS, handlers: WORKSPACE_SKILL_HANDLERS },
-    { tools: WORKSPACE_SOURCE_TOOLS, handlers: WORKSPACE_SOURCE_HANDLERS },
-    { tools: DISCOVERY_TOOLS, handlers: DISCOVERY_HANDLERS },
-    { tools: CHAT_ATTACHMENT_TOOLS, handlers: CHAT_ATTACHMENT_HANDLERS },
-  ]);
+export { CUSTOM_TOOLS } from "./define-tools.ts";
 
-export const CUSTOM_TOOLS: ToolDefinition[] =
-  applyCustomToolPolicyMetadata(RAW_CUSTOM_TOOLS);
+// Keep all handler families eagerly registered for the execution resolver.
+const { handlers: CUSTOM_HANDLERS_MAP } = mergeToolFamilies({
+  memory: { tools: MEMORY_TOOLS, handlers: MEMORY_HANDLERS },
+  "info-unit": { tools: INFO_UNIT_TOOLS, handlers: INFO_UNIT_HANDLERS },
+  web: { tools: WEB_TOOLS, handlers: WEB_HANDLERS },
+  artifact: { tools: ARTIFACT_TOOLS, handlers: ARTIFACT_HANDLERS },
+  agent: { tools: AGENT_TOOLS, handlers: AGENT_HANDLERS },
+  mcp: { tools: MCP_TOOLS, handlers: MCP_HANDLERS },
+  "space-skills": {
+    tools: WORKSPACE_SKILL_TOOLS,
+    handlers: WORKSPACE_SKILL_HANDLERS,
+  },
+  "space-source": {
+    tools: WORKSPACE_SOURCE_TOOLS,
+    handlers: WORKSPACE_SOURCE_HANDLERS,
+  },
+  discovery: { tools: DISCOVERY_TOOLS, handlers: DISCOVERY_HANDLERS },
+  "chat-attachment": { tools: CHAT_ATTACHMENT_TOOLS, handlers: CHAT_ATTACHMENT_HANDLERS },
+});
 
 export const CUSTOM_HANDLERS: Record<string, ToolHandler> = CUSTOM_HANDLERS_MAP;
 

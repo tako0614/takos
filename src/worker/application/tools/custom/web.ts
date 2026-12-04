@@ -1,5 +1,5 @@
-import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import { bindToolFamily } from "./define-tools.ts";
 function normalizeHostname(hostname: string): string {
   const stripped = hostname
     .trim()
@@ -19,32 +19,7 @@ import {
   WEB_FETCH_TIMEOUT_MS,
 } from "../../../shared/config/limits.ts";
 
-export const WEB_FETCH: ToolDefinition = {
-  name: "web_fetch",
-  description: "Fetch content from a URL. Returns the page content as text.",
-  category: "web",
-  namespace: "web",
-  family: "web.fetch",
-  risk_level: "low",
-  side_effects: false,
-  required_capabilities: ["egress.http"],
-  parameters: {
-    type: "object",
-    properties: {
-      url: {
-        type: "string",
-        description: "URL to fetch",
-      },
-      extract: {
-        type: "string",
-        description:
-          'What to extract: "text" (all text), "main" (main content), "links" (all links)',
-        enum: ["text", "main", "links"],
-      },
-    },
-    required: ["url"],
-  },
-};
+export { WEB_FETCH } from "./define-tools.ts";
 
 const ALLOWED_PORTS = [80, 443];
 
@@ -517,6 +492,6 @@ function decodeHtmlEntities(text: string): string {
   return text.replace(/&[^;]+;/g, (entity) => entities[entity] || entity);
 }
 
-export const { tools: WEB_TOOLS, handlers: WEB_HANDLERS } = defineTools([
-  [WEB_FETCH, webFetchHandler],
-]);
+export const { tools: WEB_TOOLS, handlers: WEB_HANDLERS } = bindToolFamily("web", {
+  WEB_FETCH: webFetchHandler,
+});

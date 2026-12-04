@@ -1,9 +1,5 @@
-import type {
-  ToolDefinition,
-  ToolHandler,
-  ToolParameter,
-} from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import { bindToolFamily } from "./define-tools.ts";
 import {
   createSkill,
   deleteSkillByName,
@@ -14,268 +10,15 @@ import {
   updateSkill,
   updateSkillEnabled,
 } from "../../services/skills/index.ts";
-import { normalizeSkillOutputMode } from "../../services/skills/skill-contracts.ts";
 
-const SKILL_OUTPUT_MODE_SCHEMA_ENUM = [
-  "chat",
-  "text",
-  "structured",
-  "artifact",
-  "reminder",
-  "repo",
-  "app",
-  "workspace_file",
-].filter((mode) => normalizeSkillOutputMode(mode)) as string[];
-
-const SKILL_METADATA_SCHEMA: ToolParameter = {
-  type: "object",
-  description:
-    "Optional structured metadata for skill selection and execution planning.",
-  properties: {
-    locale: {
-      type: "string",
-      enum: ["ja", "en"] as string[],
-      description: "Preferred locale for this custom skill.",
-    },
-    category: {
-      type: "string",
-      enum: [
-        "research",
-        "writing",
-        "planning",
-        "slides",
-        "software",
-      ] as string[],
-      description: "Optional category hint for resolver scoring.",
-    },
-    activation_tags: {
-      type: "array",
-      description:
-        "Optional activation tags that help the resolver match this skill.",
-      items: { type: "string", description: "Activation tag" },
-    },
-    execution_contract: {
-      type: "object",
-      description:
-        "Optional execution contract hints for preferred tools and durable outputs.",
-      properties: {
-        preferred_tools: {
-          type: "array",
-          description: "Preferred tools for this skill.",
-          items: { type: "string", description: "Preferred tool name" },
-        },
-        durable_output_hints: {
-          type: "array",
-          description:
-            "Durable outputs this skill prefers to create or update.",
-          items: {
-            type: "string",
-            enum: [
-              "artifact",
-              "reminder",
-              "repo",
-              "app",
-              "workspace_file",
-            ] as string[],
-            description: "Durable output hint",
-          },
-        },
-        output_modes: {
-          type: "array",
-          description:
-            "Output modes this skill can satisfy. text and structured are accepted aliases for chat.",
-          items: {
-            type: "string",
-            enum: SKILL_OUTPUT_MODE_SCHEMA_ENUM,
-            description: "Output mode",
-          },
-        },
-        required_mcp_servers: {
-          type: "array",
-          description: "Required MCP server names.",
-          items: { type: "string", description: "Required MCP server name" },
-        },
-        template_ids: {
-          type: "array",
-          description: "Template identifiers associated with this skill.",
-          items: { type: "string", description: "Template identifier" },
-        },
-      },
-    },
-  },
-};
-
-export const SKILL_LIST: ToolDefinition = {
-  name: "skill_list",
-  description: "List custom skills configured for this Workspace.",
-  category: "space",
-  namespace: "workspace.skills",
-  family: "workspace.skills.ops",
-  risk_level: "none",
-  side_effects: false,
-  tool_class: "space_mapped",
-  operation_id: "skill.list",
-  parameters: {
-    type: "object",
-    properties: {},
-  },
-};
-
-export const SKILL_GET: ToolDefinition = {
-  name: "skill_get",
-  description: "Get a custom skill in this Workspace by id.",
-  category: "space",
-  namespace: "workspace.skills",
-  family: "workspace.skills.ops",
-  risk_level: "none",
-  side_effects: false,
-  tool_class: "space_mapped",
-  operation_id: "skill.get",
-  parameters: {
-    type: "object",
-    properties: {
-      skill_id: {
-        type: "string",
-        description: "Skill id",
-      },
-    },
-    required: ["skill_id"],
-  },
-};
-
-export const SKILL_CREATE: ToolDefinition = {
-  name: "skill_create",
-  description: "Create a new custom skill in this Workspace.",
-  category: "space",
-  namespace: "workspace.skills",
-  family: "workspace.skills.ops",
-  risk_level: "low",
-  side_effects: true,
-  tool_class: "space_mapped",
-  operation_id: "skill.create",
-  parameters: {
-    type: "object",
-    properties: {
-      name: {
-        type: "string",
-        description: "Skill name",
-      },
-      description: {
-        type: "string",
-        description: "Optional skill description",
-      },
-      instructions: {
-        type: "string",
-        description: "Skill instructions",
-      },
-      triggers: {
-        type: "array",
-        description: "Optional trigger phrases",
-        items: {
-          type: "string",
-          description: "Trigger phrase",
-        },
-      },
-      metadata: SKILL_METADATA_SCHEMA,
-    },
-    required: ["name", "instructions"],
-  },
-};
-
-export const SKILL_UPDATE: ToolDefinition = {
-  name: "skill_update",
-  description: "Update an existing custom skill in this Workspace by id.",
-  category: "space",
-  namespace: "workspace.skills",
-  family: "workspace.skills.ops",
-  risk_level: "low",
-  side_effects: true,
-  tool_class: "space_mapped",
-  operation_id: "skill.update",
-  parameters: {
-    type: "object",
-    properties: {
-      skill_id: {
-        type: "string",
-        description: "Existing skill id",
-      },
-      name: {
-        type: "string",
-        description: "Updated skill name",
-      },
-      description: {
-        type: "string",
-        description: "Updated description",
-      },
-      instructions: {
-        type: "string",
-        description: "Updated instructions",
-      },
-      triggers: {
-        type: "array",
-        description: "Updated trigger phrases",
-        items: {
-          type: "string",
-          description: "Trigger phrase",
-        },
-      },
-      metadata: SKILL_METADATA_SCHEMA,
-      enabled: {
-        type: "boolean",
-        description: "Updated enabled flag",
-      },
-    },
-    required: ["skill_id"],
-  },
-};
-
-export const SKILL_TOGGLE: ToolDefinition = {
-  name: "skill_toggle",
-  description: "Enable or disable a custom skill in this Workspace by id.",
-  category: "space",
-  namespace: "workspace.skills",
-  family: "workspace.skills.ops",
-  risk_level: "low",
-  side_effects: true,
-  tool_class: "space_mapped",
-  operation_id: "skill.toggle",
-  parameters: {
-    type: "object",
-    properties: {
-      skill_id: {
-        type: "string",
-        description: "Skill id",
-      },
-      enabled: {
-        type: "boolean",
-        description: "Whether the skill should be enabled",
-      },
-    },
-    required: ["skill_id", "enabled"],
-  },
-};
-
-export const SKILL_DELETE: ToolDefinition = {
-  name: "skill_delete",
-  description: "Delete a custom skill in this Workspace by id.",
-  category: "space",
-  namespace: "workspace.skills",
-  family: "workspace.skills.ops",
-  risk_level: "medium",
-  side_effects: true,
-  tool_class: "space_mapped",
-  operation_id: "skill.delete",
-  parameters: {
-    type: "object",
-    properties: {
-      skill_id: {
-        type: "string",
-        description: "Skill id",
-      },
-    },
-    required: ["skill_id"],
-  },
-};
+export {
+  SKILL_LIST,
+  SKILL_GET,
+  SKILL_CREATE,
+  SKILL_UPDATE,
+  SKILL_TOGGLE,
+  SKILL_DELETE,
+} from "./define-tools.ts";
 
 export const skillListHandler: ToolHandler = async (_args, context) => {
   const skills = await listSkills(context.db, context.spaceId);
@@ -429,11 +172,11 @@ export const skillDeleteHandler: ToolHandler = async (args, context) => {
 export const {
   tools: WORKSPACE_SKILL_TOOLS,
   handlers: WORKSPACE_SKILL_HANDLERS,
-} = defineTools([
-  [SKILL_LIST, skillListHandler],
-  [SKILL_GET, skillGetHandler],
-  [SKILL_CREATE, skillCreateHandler],
-  [SKILL_UPDATE, skillUpdateHandler],
-  [SKILL_TOGGLE, skillToggleHandler],
-  [SKILL_DELETE, skillDeleteHandler],
-]);
+} = bindToolFamily("space-skills", {
+  SKILL_LIST: skillListHandler,
+  SKILL_GET: skillGetHandler,
+  SKILL_CREATE: skillCreateHandler,
+  SKILL_UPDATE: skillUpdateHandler,
+  SKILL_TOGGLE: skillToggleHandler,
+  SKILL_DELETE: skillDeleteHandler,
+});
