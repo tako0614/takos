@@ -1,4 +1,11 @@
 export type SkillLocale = "ja" | "en";
+
+export function isSkillLocale(
+  value: string | undefined | null,
+): value is SkillLocale {
+  return value === "ja" || value === "en";
+}
+
 export type ManagedSkillCategory =
   | "research"
   | "writing"

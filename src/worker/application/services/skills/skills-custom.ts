@@ -3,7 +3,6 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb, skills as skillsTable } from "../../../infra/db/index.ts";
 import { generateId } from "../../../shared/utils/index.ts";
 import {
-  type CustomSkillMetadata,
   formatSkill,
   parseSkillMetadata,
   serializeSkillMetadata,
@@ -12,7 +11,8 @@ import {
   toCustomSkillContext,
   toSkillRow,
   validateSkillMetadataForWorkspace,
-} from "./skills-shared.ts";
+} from "./custom-skill-record.ts";
+import type { CustomSkillMetadata } from "./skill-contracts.ts";
 
 async function fetchSkillRecordById(
   db: SqlDatabaseBinding,

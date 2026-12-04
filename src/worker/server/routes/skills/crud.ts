@@ -12,16 +12,18 @@ import { spaceAccess } from "../route-auth.ts";
 import {
   createSkill,
   deleteSkillByName,
-  formatSkill,
   getSkill,
   getSkillByName,
   listSkills,
-  SkillMetadataValidationError,
   updateSkill,
   updateSkillByName,
   updateSkillEnabled,
   updateSkillEnabledByName,
-} from "../../../application/services/skills/index.ts";
+} from "../../../application/services/skills/skills-custom.ts";
+import {
+  formatSkill,
+  SkillMetadataValidationError,
+} from "../../../application/services/skills/custom-skill-record.ts";
 import { getSkillIdParam, type SkillsContext, type SkillsRouter } from "./context.ts";
 
 const createSkillSchema = z.object({
