@@ -34,7 +34,7 @@ import {
 import {
   isNotificationPushInsecureLoopbackEnabled,
   validateNotificationPushGatewayUrl,
-} from "../../../application/services/notifications/mobile-push-delivery.ts";
+} from "../../../application/services/notifications/notification-push-gateway-policy.ts";
 import {
   isNotificationChannel,
   isNotificationType,
