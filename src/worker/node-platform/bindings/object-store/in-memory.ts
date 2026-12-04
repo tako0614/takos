@@ -11,8 +11,10 @@ import {
   assembleLocalMultipartParts,
   createLocalObjectStoreObject,
   normalizeHttpMetadata,
+  selectLocalObjectPage,
   toBuffer,
   type LocalObjectStoreBinding,
+  type LocalObjectStoreListOptions,
 } from "./shared.ts";
 
 function createObjectStoreObject(
@@ -163,17 +165,14 @@ export function createInMemoryObjectStore(): LocalObjectStoreBinding {
       }
       objects.delete(key);
     },
-    async list(options?: { prefix?: string; limit?: number; cursor?: string }) {
-      const prefix = options?.prefix ?? "";
-      const limit = options?.limit ?? 1000;
-      const offset = options?.cursor
-        ? Number.parseInt(options.cursor, 10) || 0
-        : 0;
-      const keys = Array.from(objects.keys())
-        .filter((key) => key.startsWith(prefix))
-        .sort();
-      const page = keys.slice(offset, offset + limit);
-      const nextOffset = offset + page.length;
+    async list(options?: LocalObjectStoreListOptions) {
+      const { page, nextOffset, keys } = selectLocalObjectPage(
+        options,
+        (prefix) =>
+          Array.from(objects.keys())
+            .filter((key) => key.startsWith(prefix))
+            .sort(),
+      );
       return {
         objects: await Promise.all(
           page.map(async (key) => {
