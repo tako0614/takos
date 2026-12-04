@@ -15,7 +15,7 @@ import {
 import { zValidator } from "../zod-validator.ts";
 import { generateId } from "../../../shared/utils/index.ts";
 import { checkSpaceAccess } from "../../../application/services/identity/space-access.ts";
-import { getWorkspaceModelSettings } from "../../../application/services/identity/spaces.ts";
+import { getWorkspaceModelSettings } from "../../../application/services/identity/space-crud-read.ts";
 import { createThread } from "../../../application/services/threads/thread-service.ts";
 import { analyzeTask } from "../../../application/services/agent/task-analysis.ts";
 import { getBackendFromModel, readLlmApiKey } from "../../../application/services/agent/llm.ts";
