@@ -1,6 +1,5 @@
 //! Execute an admitted run using Worker context and the engine.
 
-use std::collections::HashSet;
 use std::env;
 use std::io;
 use std::sync::Arc;
@@ -32,20 +31,6 @@ use crate::usage::UsageTracker;
 use crate::AppResult;
 
 const DEFAULT_HEARTBEAT_INTERVAL_SECS: u64 = 15;
-const OPENAI_MAX_TOOL_DEFINITIONS: usize = 128;
-const TOOLBOX_TOOL_NAME: &str = "toolbox";
-const CORE_DIRECT_TOOL_NAMES: [&str; 10] = [
-    TOOLBOX_TOOL_NAME,
-    "web_fetch",
-    "chat_attachment_read",
-    "create_artifact",
-    "remember",
-    "recall",
-    "set_reminder",
-    "spawn_agent",
-    "wait_agent",
-    "store_search",
-];
 
 /// RAII guard that aborts a spawned task on drop, including on panic-unwind.
 ///
@@ -194,9 +179,7 @@ pub(super) async fn execute_run(
     let composite_tool_executor = CompositeToolExecutor::new(client.clone(), tool_catalog.tools)
         .with_cancellation_token(cancellation_token.clone());
     let fatal_state = composite_tool_executor.fatal_state().clone();
-    let remote_tools = composite_tool_executor.remote_tools();
-    let remote_tool_count = remote_tools.len();
-    let exposed_tools = select_model_tools(remote_tools);
+    let (remote_tool_count, exposed_tools) = composite_tool_executor.tools_for_model();
     let model_runner = TakosModelRunner::new_with_runtime_credential_provider(
         payload.resolved_model(),
         run_config.temperature,
@@ -405,62 +388,6 @@ fn local_smoke_opt_in() -> bool {
         .unwrap_or(false)
 }
 
-fn select_model_tools(
-    remote_tools: &[crate::control_rpc::ToolDefinition],
-) -> Vec<crate::control_rpc::ToolDefinition> {
-    let mut selected = Vec::new();
-    let mut seen = HashSet::new();
-
-    // Selective exposure depends on toolbox being callable. During a partial
-    // rollout or a control-plane regression where toolbox is absent, expose
-    // the bounded full catalog so installed MCP tools do not become
-    // unreachable merely because the router is missing.
-    if !remote_tools
-        .iter()
-        .any(|tool| tool.name == TOOLBOX_TOOL_NAME)
-    {
-        for tool in remote_tools {
-            push_tool(tool, &mut selected, &mut seen);
-            if selected.len() >= max_tool_definitions() {
-                break;
-            }
-        }
-        return selected;
-    }
-
-    for name in CORE_DIRECT_TOOL_NAMES {
-        push_tool_by_name(remote_tools, name, &mut selected, &mut seen);
-    }
-
-    selected
-}
-
-fn push_tool_by_name(
-    tools: &[crate::control_rpc::ToolDefinition],
-    name: &str,
-    selected: &mut Vec<crate::control_rpc::ToolDefinition>,
-    seen: &mut HashSet<String>,
-) {
-    if selected.len() >= max_tool_definitions() {
-        return;
-    }
-    if let Some(tool) = tools.iter().find(|tool| tool.name == name) {
-        push_tool(tool, selected, seen);
-    }
-}
-
-fn push_tool(
-    tool: &crate::control_rpc::ToolDefinition,
-    selected: &mut Vec<crate::control_rpc::ToolDefinition>,
-    seen: &mut HashSet<String>,
-) -> bool {
-    if selected.len() >= max_tool_definitions() || !seen.insert(tool.name.clone()) {
-        return false;
-    }
-    selected.push(tool.clone());
-    true
-}
-
 fn parse_heartbeat_interval_secs(raw: Option<String>) -> u64 {
     let Some(raw) = raw else {
         return DEFAULT_HEARTBEAT_INTERVAL_SECS;
@@ -474,14 +401,6 @@ fn parse_heartbeat_interval_secs(raw: Option<String>) -> u64 {
         .ok()
         .filter(|v| *v >= 1)
         .unwrap_or(DEFAULT_HEARTBEAT_INTERVAL_SECS)
-}
-
-fn max_tool_definitions() -> usize {
-    env::var("TAKOS_AGENT_MAX_TOOL_DEFINITIONS")
-        .ok()
-        .and_then(|v| v.trim().parse::<usize>().ok())
-        .filter(|v| *v >= 1)
-        .unwrap_or(OPENAI_MAX_TOOL_DEFINITIONS)
 }
 
 #[cfg(test)]
