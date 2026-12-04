@@ -38,6 +38,27 @@ export type LocalObjectStoreBinding =
     ): LocalObjectStoreMultipartUpload;
   };
 
+export type LocalObjectStoreListOptions = {
+  prefix?: string;
+  limit?: number;
+  cursor?: string;
+};
+
+export function selectLocalObjectPage(
+  options: LocalObjectStoreListOptions | undefined,
+  sortedMatches: (prefix: string) => string[],
+) {
+  const prefix = options?.prefix ?? "";
+  const limit = options?.limit ?? 1000;
+  const offset = options?.cursor
+    ? Number.parseInt(options.cursor, 10) || 0
+    : 0;
+  const keys = sortedMatches(prefix);
+  const page = keys.slice(offset, offset + limit);
+  const nextOffset = offset + page.length;
+  return { page, nextOffset, keys };
+}
+
 type MultipartPart = { partNumber: number; etag: string };
 
 export function assembleLocalMultipartParts<Part extends { etag: string }>(

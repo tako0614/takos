@@ -13,8 +13,10 @@ import {
   assembleLocalMultipartParts,
   createLocalObjectStoreObject,
   normalizeHttpMetadata,
+  selectLocalObjectPage,
   toBuffer,
   type LocalObjectStoreBinding,
+  type LocalObjectStoreListOptions,
   type LocalObjectStoreMultipartUpload,
 } from "./shared.ts";
 import { readJsonFile, writeJsonFile } from "../json-state.ts";
@@ -324,18 +326,15 @@ export function createPersistentObjectStore(
       for (const item of keys) delete state.objects[item];
       await flushState();
     },
-    async list(options?: { prefix?: string; limit?: number; cursor?: string }) {
+    async list(options?: LocalObjectStoreListOptions) {
       const state = await loadState();
-      const prefix = options?.prefix ?? "";
-      const limit = options?.limit ?? 1000;
-      const offset = options?.cursor
-        ? Number.parseInt(options.cursor, 10) || 0
-        : 0;
-      const keys = Object.keys(state.objects)
-        .filter((key) => key.startsWith(prefix))
-        .sort((a, b) => a.localeCompare(b));
-      const page = keys.slice(offset, offset + limit);
-      const nextOffset = offset + page.length;
+      const { page, nextOffset, keys } = selectLocalObjectPage(
+        options,
+        (prefix) =>
+          Object.keys(state.objects)
+            .filter((key) => key.startsWith(prefix))
+            .sort((a, b) => a.localeCompare(b)),
+      );
       return {
         objects: await Promise.all(
           page.map(async (key) => {
