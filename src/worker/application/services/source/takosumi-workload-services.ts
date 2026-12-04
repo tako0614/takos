@@ -1,6 +1,6 @@
 import {
   fetchAuthorizedRuntimeInterfaces,
-  parseResolvedRuntimeInterface,
+  parseResolvedCapsuleUiSurfaceInterface,
   type AuthorizedRuntimeInterface,
   type RuntimeInterfaceFetch,
 } from "../platform/runtime-interface-client.ts";
@@ -90,19 +90,12 @@ export function projectCapsuleUiSurfaceServices(
   const root = readRecord(body);
   if (!Array.isArray(root?.interfaces)) return [];
   return root.interfaces.flatMap((value) => {
-    const iface = parseResolvedRuntimeInterface(value, {
+    const iface = parseResolvedCapsuleUiSurfaceInterface(
+      value,
       workspaceId,
-      type: UI_SURFACE_INTERFACE_TYPE,
-      permission: UI_SURFACE_OPEN_PERMISSION,
-      deliveryTypes: ["none"],
-    });
-    if (
-      !iface ||
-      iface.spec.version !== UI_SURFACE_INTERFACE_VERSION ||
-      iface.metadata.ownerRef.kind !== "Capsule"
-    ) {
-      return [];
-    }
+      UI_SURFACE_INTERFACE_VERSION,
+    );
+    if (!iface) return [];
     const surface = projectAuthorizedUiSurface({ interface: iface });
     if (!surface) return [];
     const capsuleId = iface.metadata.ownerRef.id;
