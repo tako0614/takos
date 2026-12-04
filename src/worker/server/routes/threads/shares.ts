@@ -13,7 +13,7 @@ import {
   listThreadShares,
   revokeThreadShare,
 } from "../../../application/services/threads/thread-shares.ts";
-import { checkThreadAccess } from "../../../application/services/threads/thread-service.ts";
+import { checkThreadAccess } from "../../../application/services/threads/thread-read.ts";
 import { logError } from "../../../shared/utils/logger.ts";
 import { zValidator } from "../zod-validator.ts";
 import {

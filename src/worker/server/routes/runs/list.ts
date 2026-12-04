@@ -18,7 +18,7 @@ import {
 } from "../../../application/services/runs/run-serialization.ts";
 import { textDate } from "../../../shared/utils/db-guards.ts";
 import { getDb } from "../../../infra/db/index.ts";
-import { checkThreadAccess } from "../../../application/services/threads/thread-service.ts";
+import { checkThreadAccess } from "../../../application/services/threads/thread-read.ts";
 
 const RUN_LIST_CURSOR_DELIMITER = ",";
 const OPAQUE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
