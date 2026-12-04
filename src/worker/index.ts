@@ -12,6 +12,6 @@ export {
   ExecutorContainerTier2,
   ExecutorContainerTier3,
   TakosAgentExecutorContainer,
-} from "./runtime/container-hosts/executor-host.ts";
+} from "./runtime/container-hosts/executor-container.ts";
 
 export default createTakosWorker();
