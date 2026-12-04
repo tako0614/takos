@@ -5,10 +5,18 @@ import type {
   FileOrigin,
   SpaceFile,
 } from "../../../shared/types/index.ts";
-import { files, type SqlDatabaseLike } from "../../../infra/db/index.ts";
+import {
+  files,
+  resolveDb,
+  type SqlDatabaseLike,
+} from "../../../infra/db/index.ts";
 import { and, desc, eq, like, ne, sql } from "drizzle-orm";
 import { textDate } from "../../../shared/utils/db-guards.ts";
-import { sourceServiceDeps } from "./deps.ts";
+import { logError, logWarn } from "../../../shared/utils/logger.ts";
+import {
+  createEmbeddingsService,
+  isEmbeddingsAvailable,
+} from "../execution/embeddings.ts";
 
 export type SearchType = "filename" | "content" | "semantic" | "all";
 
@@ -106,13 +114,13 @@ export async function searchWorkspace(params: {
   const searchType = params.searchType || "all";
   const limit = Math.min(params.limit || 20, 100);
   const results: CodeSearchResult[] = [];
-  const semanticAvailable = sourceServiceDeps.isEmbeddingsAvailable(env);
-  const db = sourceServiceDeps.getDb(env.DB);
+  const semanticAvailable = isEmbeddingsAvailable(env);
+  const db = resolveDb(env.DB);
 
   if (
     (searchType === "semantic" || searchType === "all") && semanticAvailable
   ) {
-    const embeddingsService = sourceServiceDeps.createEmbeddingsService(env);
+    const embeddingsService = createEmbeddingsService(env);
     if (embeddingsService) {
       try {
         const semanticResults = await embeddingsService.search(spaceId, query, {
@@ -151,7 +159,7 @@ export async function searchWorkspace(params: {
           }
         }
       } catch (err) {
-        sourceServiceDeps.logError("Semantic search failed", err, {
+        logError("Semantic search failed", err, {
           module: "services/source/search",
         });
       }
@@ -208,7 +216,7 @@ export async function quickSearchPaths(
   spaceId: string,
   query: string,
 ): Promise<string[]> {
-  const db = sourceServiceDeps.getDb(d1);
+  const db = resolveDb(d1);
   const fileRows = await db.select({ path: files.path }).from(files)
     .where(
       and(
@@ -230,7 +238,7 @@ export async function searchFilenames(
   fileTypes?: string[],
   limit: number = 20,
 ): Promise<CodeSearchResult[]> {
-  const db = sourceServiceDeps.getDb(d1);
+  const db = resolveDb(d1);
   const conditions = [
     eq(files.accountId, spaceId),
     ne(files.origin, "system"),
@@ -264,7 +272,7 @@ export async function searchContent(
   limit: number = 20,
 ): Promise<CodeSearchResult[]> {
   if (!storage) return [];
-  const db = sourceServiceDeps.getDb(d1);
+  const db = resolveDb(d1);
   const fileRows = await db.select().from(files)
     .where(
       and(
@@ -323,7 +331,7 @@ export async function searchContent(
           };
         } catch (err) {
           if (err instanceof Error && !err.message.includes("not found")) {
-            sourceServiceDeps.logWarn(`Error reading file ${file.path}`, {
+            logWarn(`Error reading file ${file.path}`, {
               module: "search",
               detail: err.message,
             });
