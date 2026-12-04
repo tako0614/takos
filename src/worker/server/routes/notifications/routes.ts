@@ -19,7 +19,7 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
-} from "../../../application/services/notifications/service.ts";
+} from "../../../application/services/notifications/notification-inbox.ts";
 import {
   ensureAndGetNotificationPreferences,
   getNotificationsMutedUntil,
