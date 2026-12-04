@@ -112,22 +112,21 @@ async function createRemoteToolExecutor(
   // the active Principal, matching owner row, and active legacy owner witness;
   // queued Runs created under stale or forged memberships therefore fail
   // closed before any capability reaches the executor.
-  return createToolExecutor(
+  return createToolExecutor({
     env,
-    env.DB,
-    env.TAKOS_OFFLOAD,
-    bootstrap.spaceId,
-    bootstrap.threadId,
+    db: env.DB,
+    storage: env.TAKOS_OFFLOAD,
+    spaceId: bootstrap.spaceId,
+    threadId: bootstrap.threadId,
     runId,
-    bootstrap.userId,
-    loadSkillCapabilityDescriptors,
-    {
+    userId: bootstrap.userId,
+    loadExtraDescriptors: loadSkillCapabilityDescriptors,
+    options: {
       disabledCustomTools: [...AGENT_DISABLED_CUSTOM_TOOLS],
       ...(runtimeMcpInterfaces ? { runtimeMcpInterfaces } : {}),
     },
-    undefined,
     runAbortSignal,
-  );
+  });
 }
 
 export interface RemoteToolExecutorDependencies {
