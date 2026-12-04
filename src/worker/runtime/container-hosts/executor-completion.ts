@@ -26,7 +26,7 @@ import {
   ok,
   readRunServiceId,
 } from "./executor-utils.ts";
-import { ensureRunLease } from "./executor-run-state.ts";
+import { ensureRunLease } from "./executor-run-lease.ts";
 import { engineCheckpointR2KeyFromStored } from "./executor-checkpoint.ts";
 
 export function parseCompleteRunMessages(

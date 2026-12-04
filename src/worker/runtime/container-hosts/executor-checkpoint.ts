@@ -7,7 +7,7 @@ import { logError, logWarn } from "../../shared/utils/logger.ts";
 import { affectedRowCount } from "../../shared/utils/affected-row-count.ts";
 import type { Env } from "../../shared/types/index.ts";
 import { err, ok, readRunServiceId } from "./executor-utils.ts";
-import { ensureRunLease } from "./executor-run-state.ts";
+import { ensureRunLease } from "./executor-run-lease.ts";
 
 const MAX_ENGINE_CHECKPOINT_BYTES = 16 * 1024 * 1024;
 // Cloudflare D1 limits one string/table row to 2,000,000 bytes. A valid Run
