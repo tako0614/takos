@@ -13,7 +13,7 @@ import {
   listMcpRegistrySources,
   OFFICIAL_MCP_REGISTRY_SOURCE_ID,
   updateMcpRegistrySource,
-} from "./registry-sources.ts";
+} from "./registry-source-store.ts";
 import { registerExternalMcpServer, updateMcpServer } from "./crud.ts";
 import { BadRequestError } from "@takos/worker-platform-utils/errors";
 
