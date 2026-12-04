@@ -13,6 +13,10 @@ import { NotFoundError } from "@takos/worker-platform-utils/errors";
 import { spaceAccess, type SpaceAccessRouteEnv } from "../route-auth.ts";
 import { ok } from "../response-utils.ts";
 import { zValidator } from "../zod-validator.ts";
+import {
+  serializeMcpCandidateMetadata,
+  serializeMcpCandidateProvenance,
+} from "./discovery-dto.ts";
 
 const customSourceKindSchema = z.enum(["organization", "community", "custom"]);
 const registryAuthTypeSchema = z.enum(["none", "bearer", "header"]);
@@ -84,15 +88,7 @@ export function serializeSource(source: McpRegistrySourceRecord) {
 
 function serializeCandidate(candidate: McpRegistrySearchCandidate) {
   return {
-    name: candidate.name,
-    title: candidate.title,
-    description: candidate.description,
-    version: candidate.version,
-    url: candidate.url,
-    transport: candidate.transport,
-    repository_url: candidate.repositoryUrl,
-    repository_subfolder: candidate.repositorySubfolder,
-    requires_configuration: candidate.requiresConfiguration,
+    ...serializeMcpCandidateMetadata(candidate),
     packages: candidate.packages.map((entry) => ({
       registry_type: entry.registryType,
       registry_base_url: entry.registryBaseUrl,
@@ -104,17 +100,9 @@ function serializeCandidate(candidate: McpRegistrySearchCandidate) {
       runtime_hint: entry.runtimeHint,
       requires_configuration: entry.requiresConfiguration,
     })),
-    provenance: candidate.provenance.map((source) => ({
-      source_id: source.sourceId,
-      source_name: source.sourceName,
-      source_kind: source.sourceKind,
-      base_url: source.baseUrl,
-      priority: source.priority,
-      preview: source.preview,
-      best_effort: source.bestEffort,
-      server_name: source.serverName,
-      server_version: source.serverVersion,
-    })),
+    provenance: candidate.provenance.map((source) =>
+      serializeMcpCandidateProvenance(source)
+    ),
   };
 }
 
