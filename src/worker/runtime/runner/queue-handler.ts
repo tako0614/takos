@@ -31,7 +31,7 @@ import {
   runQueueRetryDelaySeconds,
 } from "./run-queue-policy.ts";
 import { resolveRunModel } from "../../application/services/runs/create-thread-run-validation.ts";
-import { assertRunExecutionAccess } from "../container-hosts/executor-run-state.ts";
+import { assertRunExecutionAccess } from "../../application/services/runs/run-execution-read.ts";
 import { AuthorizationError } from "@takos/worker-platform-utils/errors";
 import { fencePendingOperationsForClaimedRun } from "../../application/tools/idempotency.ts";
 import { dispatchRunNotificationOutbox } from "../../application/services/notifications/run-outbox.ts";

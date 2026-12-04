@@ -11,9 +11,9 @@ import type { Env } from "../../shared/types/index.ts";
 import { classifyProxyError, err, ok } from "./executor-utils.ts";
 import {
   assertRunExecutionAccess,
-  ensureRunLease,
   getRunBootstrap,
-} from "./executor-run-state.ts";
+} from "../../application/services/runs/run-execution-read.ts";
+import { ensureRunLease } from "./executor-run-lease.ts";
 import { accountsDelegatedAuthorization } from "../../application/services/identity/accounts-delegation.ts";
 
 function nonEmptyString(value: unknown): string | null {
