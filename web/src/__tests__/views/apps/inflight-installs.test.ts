@@ -1,4 +1,4 @@
-import { deepStrictEqual as assertEquals } from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { test } from "bun:test";
 import {
   isInflightCapsule,
@@ -73,4 +73,34 @@ test("Capsules - folds stale active records into attention state", () => {
 
   assertEquals(rows[0]?.status, "stale");
   assertEquals(isInflightCapsule(rows[0]!), true);
+});
+
+test("Capsules - preserves the Apps view classification for known and unfamiliar statuses", () => {
+  const states = [
+    ["empty", false],
+    ["planning", true],
+    ["applying", true],
+    ["active", false],
+    ["degraded", false],
+    ["outage", true],
+    ["recovering", true],
+    ["failed", true],
+    ["suspended", false],
+    ["deleted", false],
+    ["stale", true],
+    ["uninstalled", true],
+    ["future_status", true],
+    ["__proto__", true],
+  ] as const;
+
+  for (const [status, inflight] of states) {
+    const [capsule] = parseCapsulesResponse({
+      capsules: [
+        { capsule_id: "test", name: "Test", status: ` ${status.toUpperCase()} ` },
+      ],
+    });
+    assert(capsule);
+    assertEquals(capsule.status, status);
+    assertEquals(isInflightCapsule(capsule), inflight);
+  }
 });

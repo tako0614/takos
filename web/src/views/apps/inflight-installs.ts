@@ -7,16 +7,30 @@
  * Takosumi dashboard client, so a missing account-plane session or any error
  * just hides the section instead of hijacking the product page.
  */
-import {
-  type CapsuleWireStatus,
-  capsulePresentation,
-} from "../../../../src/contracts/external/takosumi-capsule-status.ts";
+const CAPSULE_PRESENTATION = {
+  empty: "inert",
+  planning: "inflight",
+  applying: "inflight",
+  active: "active",
+  degraded: "active",
+  outage: "inflight",
+  recovering: "inflight",
+  failed: "inflight",
+  suspended: "inert",
+  deleted: "inert",
+} as const;
 
-/**
- * `stale` is takos's own presentation state, not a Takosumi status: a Capsule
- * that is serving while its source has moved on. It is the one value here that
- * does not come from the published vocabulary, and it is named as such.
- */
+export type CapsuleDisplayStatus = keyof typeof CAPSULE_PRESENTATION;
+
+/** The Apps view keeps unfamiliar statuses visible for attention. */
+function capsulePresentation(value: string) {
+  const status = value.trim().toLowerCase();
+  return Object.hasOwn(CAPSULE_PRESENTATION, status)
+    ? CAPSULE_PRESENTATION[status as CapsuleDisplayStatus]
+    : "inflight";
+}
+
+/** The Apps view also displays a serving Capsule as stale when its source has moved on. */
 const STALE_DISPLAY_STATE = "stale";
 
 export interface CapsuleServiceSummary {
@@ -31,8 +45,8 @@ export interface CapsuleServiceSummary {
 export interface WorkspaceCapsule {
   readonly id: string;
   readonly name: string;
-  /** The published Takosumi status, or the `stale` presentation state. */
-  readonly status: CapsuleWireStatus;
+  /** The received status after applying the Apps view's freshness rule. */
+  readonly status: string;
   readonly freshness: string | null;
   readonly environment: string;
   readonly sourceUrl: string | null;
@@ -115,7 +129,7 @@ function parseService(value: unknown): CapsuleServiceSummary | null {
 function presentedStatus(
   status: string,
   freshness: string | null,
-): CapsuleWireStatus {
+): string {
   const normalized = status.trim().toLowerCase();
   if (
     freshness === STALE_DISPLAY_STATE &&
