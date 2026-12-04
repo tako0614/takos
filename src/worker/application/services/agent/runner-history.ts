@@ -14,7 +14,7 @@ import { hydrateMessageBatches } from "../offload/message-hydration.ts";
 import {
   buildThreadContextMessage,
   queryRelevantThreadMessages,
-} from "./thread-context.ts";
+} from "./thread-context-read.ts";
 import { logInfo, logWarn } from "../../../shared/utils/logger.ts";
 import {
   THREAD_CONTEXT_MAX_CHARS,
