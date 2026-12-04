@@ -1,8 +1,5 @@
-use super::{
-    execute_run, heartbeat_loop, select_model_tools, worker_context_run_options,
-    OPENAI_MAX_TOOL_DEFINITIONS,
-};
-use crate::control_rpc::{ControlRpcClient, StartPayload, ToolDefinition, UsagePayload};
+use super::{execute_run, heartbeat_loop, worker_context_run_options};
+use crate::control_rpc::{ControlRpcClient, StartPayload, UsagePayload};
 use crate::run_completion::handle_success;
 use axum::body::{to_bytes, Body};
 use axum::extract::State;
@@ -33,17 +30,6 @@ fn collect_openai_api_keys(
         keys.push(trimmed.to_string());
     }
     keys
-}
-
-fn tool(name: &str) -> ToolDefinition {
-    ToolDefinition {
-        name: name.to_string(),
-        description: format!("{name} description"),
-        parameters: serde_json::json!({ "type": "object" }),
-        risk_level: Some("low".to_string()),
-        side_effects: Some(false),
-        durable_idempotency: false,
-    }
 }
 
 #[test]
@@ -498,84 +484,4 @@ fn collect_openai_api_keys_filters_empty_and_duplicate_values() {
 
     assert_eq!(keys, vec!["sk-same"]);
     assert!(collect_openai_api_keys(Some("   ".to_string()), None).is_empty());
-}
-
-#[test]
-fn select_model_tools_caps_openai_tool_count_and_deduplicates_names() {
-    let mut tools = (0..150)
-        .map(|index| tool(&format!("tool_{index}")))
-        .collect::<Vec<_>>();
-    tools.push(tool("tool_1"));
-
-    let selected = select_model_tools(&tools);
-    let unique_names = selected
-        .iter()
-        .map(|tool| tool.name.as_str())
-        .collect::<std::collections::HashSet<_>>();
-
-    assert_eq!(selected.len(), OPENAI_MAX_TOOL_DEFINITIONS);
-    assert_eq!(unique_names.len(), OPENAI_MAX_TOOL_DEFINITIONS);
-}
-
-#[test]
-fn select_model_tools_keeps_toolbox_plus_core_direct_tools() {
-    let mut tools = (0..20)
-        .map(|index| tool(&format!("tool_{index}")))
-        .collect::<Vec<_>>();
-    tools.extend([
-        tool("toolbox"),
-        tool("web_fetch"),
-        tool("create_artifact"),
-        tool("skill_list"),
-    ]);
-
-    let selected = select_model_tools(&tools);
-    let names = selected
-        .iter()
-        .map(|tool| tool.name.as_str())
-        .collect::<Vec<_>>();
-
-    assert_eq!(names, vec!["toolbox", "web_fetch", "create_artifact"]);
-}
-
-#[test]
-fn select_model_tools_uses_full_catalog_when_toolbox_is_missing() {
-    let tools = vec![
-        tool("web_fetch"),
-        tool("create_artifact"),
-        tool("info_unit_search"),
-        tool("skill_list"),
-    ];
-
-    let selected = select_model_tools(&tools);
-    let names = selected
-        .iter()
-        .map(|tool| tool.name.as_str())
-        .collect::<Vec<_>>();
-
-    assert_eq!(
-        names,
-        vec![
-            "web_fetch",
-            "create_artifact",
-            "info_unit_search",
-            "skill_list"
-        ]
-    );
-}
-
-#[test]
-fn select_model_tools_uses_full_catalog_only_when_no_core_path_exists() {
-    let tools = (0..150)
-        .map(|index| tool(&format!("tool_{index}")))
-        .collect::<Vec<_>>();
-
-    let selected = select_model_tools(&tools);
-    let selected_names = selected
-        .iter()
-        .map(|tool| tool.name.as_str())
-        .collect::<Vec<_>>();
-
-    assert_eq!(selected_names[0], "tool_0");
-    assert_eq!(selected.len(), OPENAI_MAX_TOOL_DEFINITIONS);
 }

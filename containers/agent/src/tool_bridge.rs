@@ -18,6 +18,9 @@ use crate::control_rpc::{ControlRpcClient, RpcToolResult, ToolDefinition};
 use crate::run_fatal_state::RunFatalState;
 use crate::AppResult;
 
+mod catalog;
+use catalog::RemoteToolCatalog;
+
 pub const UNCERTAIN_SIDE_EFFECT_FATAL_ERROR: &str =
     "side-effect outcome is uncertain; verify remote state before issuing a new operation; automatic replay is blocked";
 
@@ -31,7 +34,7 @@ const TOOL_ALLOWLIST_ENV_KEY: &str = "TAKOS_AGENT_TOOL_ALLOWLIST";
 #[derive(Clone)]
 pub struct CompositeToolExecutor {
     client: ControlRpcClient,
-    remote_tools: Arc<Vec<ToolDefinition>>,
+    catalog: RemoteToolCatalog,
     tool_call_sequence: Arc<AtomicU64>,
     cancellation_token: Option<CancellationToken>,
     fatal_state: RunFatalState,
@@ -41,7 +44,7 @@ impl CompositeToolExecutor {
     pub fn new(client: ControlRpcClient, remote_tools: Vec<ToolDefinition>) -> Self {
         Self {
             client,
-            remote_tools: Arc::new(remote_tools),
+            catalog: RemoteToolCatalog::new(remote_tools),
             tool_call_sequence: Arc::new(AtomicU64::new(1)),
             cancellation_token: None,
             fatal_state: RunFatalState::default(),
@@ -55,14 +58,18 @@ impl CompositeToolExecutor {
         self
     }
 
-    pub(crate) fn remote_tools(&self) -> &[ToolDefinition] {
-        self.remote_tools.as_slice()
+    #[cfg_attr(
+        feature = "mock-llm",
+        allow(dead_code, reason = "the mock-llm library omits the Run executor")
+    )]
+    pub(crate) fn tools_for_model(&self) -> (usize, Vec<ToolDefinition>) {
+        self.catalog.tools_for_model()
     }
 
     /// Return an owned snapshot for callers of the mock-LLM library.
     #[allow(dead_code)]
     pub fn exposed_tools(&self) -> Vec<ToolDefinition> {
-        self.remote_tools().to_vec()
+        self.catalog.raw_snapshot()
     }
 
     pub(crate) fn fatal_state(&self) -> &RunFatalState {
@@ -141,24 +148,11 @@ fn is_tool_allowed(tool_name: &str, allowlist: Option<&HashSet<String>>) -> bool
 #[async_trait]
 impl ToolExecutor for CompositeToolExecutor {
     fn execution_kind(&self, call: &ToolCallRequest) -> ToolExecutionKind {
-        self.remote_tools
-            .iter()
-            .find(|tool| tool.name == call.name)
-            .filter(|tool| {
-                tool.side_effects == Some(false) && tool.risk_level.as_deref() != Some("high")
-            })
-            .map_or(ToolExecutionKind::SideEffecting, |_| {
-                ToolExecutionKind::ReadOnly
-            })
+        self.catalog.execution_kind(&call.name)
     }
 
     fn recovery_is_idempotent(&self, call: &ToolCallRequest) -> bool {
-        self.execution_kind(call) == ToolExecutionKind::ReadOnly
-            || self
-                .remote_tools
-                .iter()
-                .find(|tool| tool.name == call.name)
-                .is_some_and(|tool| tool.side_effects == Some(true) && tool.durable_idempotency)
+        self.catalog.recovery_is_idempotent(&call.name)
     }
 
     async fn execute(&self, call: ToolCallRequest) -> Result<ToolCallResult> {
