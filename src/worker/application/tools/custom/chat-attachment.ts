@@ -1,9 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, messages, threads } from "../../../infra/db/index.ts";
-import {
-  getStorageItem,
-  readFileContent,
-} from "../../services/space-storage/index.ts";
+import { getStorageItem } from "../../services/space-storage/space-storage-metadata.ts";
+import { readFileContent } from "../../services/space-storage/space-storage-content-read.ts";
 import { parseMessageAttachmentRefs } from "../../services/agent/message-attachments.ts";
 import type { ToolHandler } from "../tool-definitions.ts";
 import { bindToolFamily } from "./define-tools.ts";

@@ -19,11 +19,13 @@ import {
 import {
   confirmUpload,
   createFileWithContent,
-  detectTextFromContent,
-  readFileContent,
   uploadPendingFileContent,
   writeFileContent,
 } from "./space-storage-content.ts";
+import {
+  detectTextFromContent,
+  readFileContent,
+} from "./space-storage-content-read.ts";
 import {
   findStorageFileR2KeyById,
   getStorageDownloadMetadata,
