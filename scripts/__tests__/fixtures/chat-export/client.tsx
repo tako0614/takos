@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { useChatSharing } from "../../../../web/src/views/chat/hooks/useChatSharing.ts";
+import { useChatExport } from "../../../../web/src/views/chat/hooks/useChatExport.ts";
 import { useToast } from "../../../../web/src/store/toast.ts";
 import { ChatExportModal } from "../../../../web/src/views/chat/ChatExportModal.tsx";
 import { ToastRenderer } from "../../../../web/src/components/common/Toast.tsx";
@@ -23,13 +23,13 @@ const clear = () => { for (const toast of store.toasts) store.dismissToast(toast
 let open!: () => void;
 let pending = Promise.resolve();
 const dispose = render(() => {
-  const sharing = useChatSharing(threadId);
-  open = () => sharing.setShowExportModal(true);
+  const exportDialog = useChatExport(threadId);
+  open = () => exportDialog.setShowExportModal(true);
   return <>
     <ChatExportModal
-      isOpen={sharing.showExportModal()}
-      onClose={() => sharing.setShowExportModal(false)}
-      onExport={format => { pending = sharing.downloadExport(format); }}
+      isOpen={exportDialog.showExportModal()}
+      onClose={() => exportDialog.setShowExportModal(false)}
+      onExport={format => { pending = exportDialog.downloadExport(format); }}
     />
     <ToastRenderer />
   </>;

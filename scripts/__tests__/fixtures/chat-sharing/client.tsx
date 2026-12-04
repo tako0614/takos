@@ -1,13 +1,13 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { useChatSharing, type UseChatSharingReturn } from "../../../../web/src/views/chat/hooks/useChatSharing.ts";
+import { useChatSharing, type ChatShareState } from "../../../../web/src/views/chat/hooks/useChatSharing.ts";
 import { ChatShareModal } from "../../../../web/src/views/chat/ChatShareModal.tsx";
 import { useToast } from "../../../../web/src/store/toast.ts";
 
 const host = globalThis as unknown as {
   takosInitialThread: string;
   takosSharingFixture: {
-    sharing: UseChatSharingReturn;
+    sharing: ChatShareState;
     setThread: (id: string) => void;
     dispose: () => void;
     toastCount: () => number;
@@ -16,7 +16,7 @@ const host = globalThis as unknown as {
   };
 };
 const [threadId, setThread] = createSignal(host.takosInitialThread);
-let sharing!: UseChatSharingReturn;
+let sharing!: ChatShareState;
 const dispose = render(() => {
   sharing = useChatSharing(threadId);
   return <ChatShareModal sharing={sharing} />;

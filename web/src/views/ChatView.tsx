@@ -23,6 +23,7 @@ import { ChatShareModal } from "./chat/ChatShareModal.tsx";
 import { ChatExportModal } from "./chat/ChatExportModal.tsx";
 import { useChatSession } from "./chat/hooks/useChatSession.ts";
 import { useChatSharing } from "./chat/hooks/useChatSharing.ts";
+import { useChatExport } from "./chat/hooks/useChatExport.ts";
 import { useMobileHeader } from "../store/mobile-header.ts";
 import { getFocusedRunEntries, getFocusedRunMeta } from "./chat/focused-run.ts";
 
@@ -128,6 +129,7 @@ export function ChatView(props: ChatViewProps) {
   });
 
   const sharing = useChatSharing(threadId);
+  const exportDialog = useChatExport(threadId);
   let focusedRunPanelRef: HTMLDivElement | undefined;
 
   const focusedRunMeta = createMemo(() =>
@@ -354,7 +356,7 @@ export function ChatView(props: ChatViewProps) {
       <button
         type="button"
         class={iconBtnClass}
-        onClick={() => sharing.setShowExportModal(true)}
+        onClick={() => exportDialog.setShowExportModal(true)}
         title={t("download")}
         aria-label={t("download")}
       >
@@ -537,9 +539,9 @@ export function ChatView(props: ChatViewProps) {
 
       <ChatShareModal sharing={sharing} />
       <ChatExportModal
-        isOpen={sharing.showExportModal()}
-        onClose={() => sharing.setShowExportModal(false)}
-        onExport={sharing.downloadExport}
+        isOpen={exportDialog.showExportModal()}
+        onClose={() => exportDialog.setShowExportModal(false)}
+        onExport={exportDialog.downloadExport}
       />
     </div>
   );
