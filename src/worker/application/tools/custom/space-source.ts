@@ -4,66 +4,14 @@ import {
   listTcsStoreListings,
   type TcsStoreListing,
 } from "../../services/source/tcs-store-client.ts";
-import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import {
+  bindToolFamily,
+  STORE_SORT_OPTIONS,
+  STORE_TYPE_OPTIONS,
+} from "./define-tools.ts";
 
-const STORE_SORT_OPTIONS = [
-  "trending",
-  "new",
-  "stars",
-  "updated",
-  "downloads",
-] as const;
-const STORE_TYPE_OPTIONS = ["all", "repo", "deployable-app"] as const;
-
-export const STORE_SEARCH: ToolDefinition = {
-  name: "store_search",
-  description:
-    "Search configured catalogs for public Git sources and installable OpenTofu Capsules. This is discovery-only and never installs, forks, or deploys a result.",
-  category: "space",
-  namespace: "catalog",
-  family: "catalog.search",
-  risk_level: "none",
-  side_effects: false,
-  parameters: {
-    type: "object",
-    properties: {
-      query: {
-        type: "string",
-        description: "Search query; omit to browse the selected sort order",
-      },
-      type: {
-        type: "string",
-        description: "Catalog item type filter",
-        enum: [...STORE_TYPE_OPTIONS],
-      },
-      sort: {
-        type: "string",
-        description: "Sort order",
-        enum: [...STORE_SORT_OPTIONS],
-      },
-      limit: {
-        type: "number",
-        description: "Maximum results (default: 10, max: 20)",
-      },
-      category: { type: "string", description: "Optional category filter" },
-      language: { type: "string", description: "Optional language filter" },
-      license: { type: "string", description: "Optional license filter" },
-      since: {
-        type: "string",
-        description: "Optional updated-since filter in YYYY-MM-DD format",
-      },
-      tags: {
-        type: "string",
-        description: "Optional comma-separated tag filter",
-      },
-      certified_only: {
-        type: "boolean",
-        description: "Only return certified Capsules",
-      },
-    },
-  },
-};
+export { STORE_SEARCH } from "./define-tools.ts";
 
 export const workspaceSourceToolDeps = {
   listCatalogItems,
@@ -214,4 +162,6 @@ function mapTcsListing(item: TcsStoreListing) {
 export const {
   tools: WORKSPACE_SOURCE_TOOLS,
   handlers: WORKSPACE_SOURCE_HANDLERS,
-} = defineTools([[STORE_SEARCH, storeSearchHandler]]);
+} = bindToolFamily("space-source", {
+  STORE_SEARCH: storeSearchHandler,
+});

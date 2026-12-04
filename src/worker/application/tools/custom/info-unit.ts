@@ -2,37 +2,10 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, infoUnits } from "../../../infra/db/index.ts";
 import { EMBEDDING_MODEL } from "../../../shared/config/limits.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
-import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import { bindToolFamily } from "./define-tools.ts";
 
-export const INFO_UNIT_SEARCH: ToolDefinition = {
-  name: "info_unit_search",
-  description:
-    "Search the Workspace's derived index of completed agent-run events and outputs. This does not search explicit remember/recall memories.",
-  category: "memory",
-  namespace: "memory",
-  family: "memory.search",
-  risk_level: "none",
-  side_effects: false,
-  parameters: {
-    type: "object",
-    properties: {
-      query: {
-        type: "string",
-        description: "Search query for relevant info units",
-      },
-      limit: {
-        type: "number",
-        description: "Maximum results (default: 5, max: 20)",
-      },
-      min_score: {
-        type: "number",
-        description: "Minimum vector similarity score (default: 0.5)",
-      },
-    },
-    required: ["query"],
-  },
-};
+export { INFO_UNIT_SEARCH } from "./define-tools.ts";
 
 function formatVectorMatch(
   match: { score: number; metadata?: Record<string, unknown> },
@@ -131,4 +104,6 @@ export const infoUnitSearchHandler: ToolHandler = async (args, context) => {
 };
 
 export const { tools: INFO_UNIT_TOOLS, handlers: INFO_UNIT_HANDLERS } =
-  defineTools([[INFO_UNIT_SEARCH, infoUnitSearchHandler]]);
+  bindToolFamily("info-unit", {
+  INFO_UNIT_SEARCH: infoUnitSearchHandler,
+});

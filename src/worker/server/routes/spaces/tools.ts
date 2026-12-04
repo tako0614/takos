@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { spaceAccess, type SpaceAccessRouteEnv } from "../route-auth.ts";
-import { CUSTOM_TOOLS } from "../../../application/tools/custom/index.ts";
+import { CUSTOM_TOOLS } from "../../../application/tools/custom/define-tools.ts";
 import type { ToolDefinition } from "../../../application/tools/tool-definitions.ts";
 import { NotFoundError } from "@takos/worker-platform-utils/errors";
 import { data } from "../response-utils.ts";

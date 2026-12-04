@@ -16,18 +16,23 @@ import {
 } from "../../services/threads/thread-service.ts";
 import { getSpaceLocale } from "../../services/identity/locale.ts";
 import { buildDelegationPacket } from "../../services/agent/delegation.ts";
-import type { ToolDefinition, ToolHandler } from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolHandler } from "../tool-definitions.ts";
+import {
+  bindToolFamily,
+  DEFAULT_WAIT_TIMEOUT_MS,
+  MAX_WAIT_TIMEOUT_MS,
+} from "./define-tools.ts";
 import { safeJsonParseOrDefault } from "../../../shared/utils/index.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
+
+export { SPAWN_AGENT, WAIT_AGENT } from "./define-tools.ts";
 
 const TERMINAL_RUN_STATUSES = new Set<RunStatus>([
   "completed",
   "failed",
   "cancelled",
 ]);
-const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
-const MAX_WAIT_TIMEOUT_MS = 240_000;
+
 const WAIT_POLL_INTERVAL_MS = 1_000;
 
 type ChildRunRow = {
@@ -49,109 +54,6 @@ type ArtifactSummary = {
   type: string;
   title: string | null;
   created_at: string;
-};
-
-export const SPAWN_AGENT: ToolDefinition = {
-  name: "spawn_agent",
-  description:
-    "Spawn a sub-agent to execute an independent delegated task concurrently in a dedicated child thread. " +
-    "Prefer using this early for meaningful parallel side work, then use wait_agent when the parent run needs the child result.",
-  category: "agent",
-  namespace: "agent",
-  family: "agent.spawn",
-  risk_level: "medium",
-  side_effects: true,
-  parameters: {
-    type: "object",
-    properties: {
-      task: {
-        type: "string",
-        description:
-          "Clear, self-contained instructions for the sub-agent to execute.",
-      },
-      goal: {
-        type: "string",
-        description: "Higher-level goal for the delegated work (optional).",
-      },
-      deliverable: {
-        type: "string",
-        description:
-          "Expected output or artifact from the delegated work (optional).",
-      },
-      constraints: {
-        type: "array",
-        description: "Constraints the sub-agent must respect (optional).",
-        items: {
-          type: "string",
-          description: "Constraint string",
-        },
-      },
-      context: {
-        type: "array",
-        description:
-          "Relevant findings or facts to pass explicitly to the sub-agent (optional).",
-        items: {
-          type: "string",
-          description: "Context item",
-        },
-      },
-      acceptance_criteria: {
-        type: "array",
-        description: "Checks the delegated result should satisfy (optional).",
-        items: {
-          type: "string",
-          description: "Acceptance criterion",
-        },
-      },
-      product_hint: {
-        type: "string",
-        description: "Product hint for the delegated work (optional).",
-        enum: ["takos", "yurucommu", "roadtome"],
-      },
-      locale: {
-        type: "string",
-        description: "Preferred locale for the delegated work (optional).",
-        enum: ["ja", "en"],
-      },
-      agent_type: {
-        type: "string",
-        description:
-          'Agent type for the sub-agent (optional, default: "default")',
-      },
-      model: {
-        type: "string",
-        description:
-          "LLM model for the sub-agent (optional, inherits space default if omitted)",
-      },
-    },
-    required: ["task"],
-  },
-};
-
-export const WAIT_AGENT: ToolDefinition = {
-  name: "wait_agent",
-  description: "Wait for a child sub-agent run spawned by the current run. " +
-    "Returns terminal status and summarized results when complete, or a timeout status if still running.",
-  category: "agent",
-  namespace: "agent",
-  family: "agent.spawn",
-  risk_level: "none",
-  side_effects: false,
-  parameters: {
-    type: "object",
-    properties: {
-      run_id: {
-        type: "string",
-        description: "Child run ID returned by spawn_agent",
-      },
-      timeout_ms: {
-        type: "number",
-        description:
-          `How long to wait in milliseconds (optional, default: ${DEFAULT_WAIT_TIMEOUT_MS}, max: ${MAX_WAIT_TIMEOUT_MS})`,
-      },
-    },
-    required: ["run_id"],
-  },
 };
 
 function normalizeWaitTimeout(value: unknown): number {
@@ -431,7 +333,7 @@ export const waitAgentHandler: ToolHandler = async (args, context) => {
   }
 };
 
-export const { tools: AGENT_TOOLS, handlers: AGENT_HANDLERS } = defineTools([
-  [SPAWN_AGENT, spawnAgentHandler],
-  [WAIT_AGENT, waitAgentHandler],
-]);
+export const { tools: AGENT_TOOLS, handlers: AGENT_HANDLERS } = bindToolFamily("agent", {
+  SPAWN_AGENT: spawnAgentHandler,
+  WAIT_AGENT: waitAgentHandler,
+});

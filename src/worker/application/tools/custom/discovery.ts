@@ -1,49 +1,7 @@
-import type {
-  ToolContext,
-  ToolDefinition,
-  ToolHandler,
-} from "../tool-definitions.ts";
-import { defineTools } from "./define-tools.ts";
+import type { ToolContext, ToolHandler } from "../tool-definitions.ts";
+import { bindToolFamily, TOOLBOX } from "./define-tools.ts";
 
-export const TOOLBOX: ToolDefinition = {
-  name: "toolbox",
-  description:
-    "Search and use tools from Takos, installed Capsules, registered external MCP servers, and workflow manuals. Use search, describe, call, or families.",
-  category: "space",
-  namespace: "discovery",
-  family: "discovery.toolbox",
-  risk_level: "medium",
-  side_effects: true,
-  parameters: {
-    type: "object",
-    properties: {
-      action: {
-        type: "string",
-        description: "Toolbox operation",
-        enum: ["search", "describe", "call", "families"],
-      },
-      query: {
-        type: "string",
-        description: "Natural-language query for search",
-      },
-      limit: { type: "number", description: "Maximum search results" },
-      tool_name: {
-        type: "string",
-        description: "Tool or manual name for describe/call",
-      },
-      tool_names: {
-        type: "array",
-        description: "Tool or manual names for describe",
-        items: { type: "string", description: "Tool or manual name" },
-      },
-      arguments: {
-        type: "object",
-        description: "Arguments passed to a target tool for call",
-      },
-    },
-    required: ["action"],
-  },
-};
+export { TOOLBOX } from "./define-tools.ts";
 
 const NO_REGISTRY = JSON.stringify({
   error: "No additional tools or manuals are available in this run.",
@@ -239,4 +197,6 @@ export const toolboxHandler: ToolHandler = async (args, context) => {
 };
 
 export const { tools: DISCOVERY_TOOLS, handlers: DISCOVERY_HANDLERS } =
-  defineTools([[TOOLBOX, toolboxHandler]]);
+  bindToolFamily("discovery", {
+  TOOLBOX: toolboxHandler,
+});
