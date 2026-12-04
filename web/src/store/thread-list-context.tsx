@@ -6,7 +6,7 @@ import {
   useContext,
 } from "solid-js";
 import { useAuth } from "../hooks/useAuth.tsx";
-import { rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
 import { getSpaceIdentifier } from "../lib/spaces.ts";
 import type { Space, Thread } from "../types/index.ts";
 import { useConfirmDialog } from "./confirm-dialog.ts";
@@ -38,11 +38,11 @@ async function fetchThreadsBySpace(
     spaces.map(async (space) => {
       const identifier = getSpaceIdentifier(space);
       try {
-        const response = await rpc.spaces[":spaceId"].threads.$get({
+        const response = await exactRpc.spaces[":spaceId"].threads.$get({
           param: { spaceId: identifier },
           query: { status: "active" },
         });
-        const data = await rpcJson<{ threads: Thread[] }>(response);
+        const data = await rpcJson(response);
         return [identifier, data.threads] as const;
       } catch {
         return [identifier, [] as Thread[]] as const;
