@@ -1,4 +1,4 @@
-import { listCatalogItems } from "../../services/source/explore.ts";
+import { listCatalogItems } from "../../services/source/explore-catalog.ts";
 import {
   canonicalGitDiscoveryKey,
   listTcsStoreListings,

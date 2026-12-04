@@ -4,7 +4,9 @@ import {
   repoReleaseAssets,
   repoReleases,
   repositories,
+  resolveDb,
 } from "../../../infra/db/index.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { toReleaseAssets } from "./repo-release-assets.ts";
 import { selectInstallableSourcePathFromRepo } from "./opentofu-app-manifest.ts";
@@ -26,7 +28,12 @@ import {
   resolveAccountOwner,
 } from "./source-exploration.ts";
 import { fetchPublishStatuses } from "./explore-stats.ts";
-import { sourceServiceDeps } from "./deps.ts";
+import { getCommitData } from "../takos-git/local/core/object-store.ts";
+import { resolveRef } from "../takos-git/local/core/refs.ts";
+import {
+  getBlobAtPath,
+  listDirectory,
+} from "../takos-git/local/core/tree-ops.ts";
 import type { FeaturedAppCatalogEntry } from "./featured-apps/index.ts";
 import { hasCredentialQueryParams } from "../platform/interface-display.ts";
 import {
@@ -53,6 +60,12 @@ export type {
 } from "./explore-catalog-accounts.ts";
 export { resolveCatalogTakosumiCapsulesReadConfig } from "./explore-catalog-accounts.ts";
 
+export const exploreCatalogDeps = {
+  getDb: resolveDb,
+  logWarn,
+  gitStore: { resolveRef, getCommitData, listDirectory, getBlobAtPath },
+};
+
 function isDirectoryEntry(entry: { mode: string }): boolean {
   return entry.mode === "040000" || entry.mode === "40000";
 }
@@ -61,7 +74,7 @@ async function listRepoSourcePaths(
   gitObjects: ObjectStoreBinding,
   treeSha: string,
 ): Promise<string[] | null> {
-  const rootEntries = await sourceServiceDeps.gitStore.listDirectory(
+  const rootEntries = await exploreCatalogDeps.gitStore.listDirectory(
     gitObjects,
     treeSha,
   );
@@ -73,7 +86,7 @@ async function listRepoSourcePaths(
       (entry) => entry.name === dirName && isDirectoryEntry(entry),
     );
     if (!dir) continue;
-    const entries = await sourceServiceDeps.gitStore.listDirectory(
+    const entries = await exploreCatalogDeps.gitStore.listDirectory(
       gitObjects,
       treeSha,
       dirName,
@@ -96,19 +109,19 @@ export async function hasInstallableCapsuleForRelease(
   try {
     const commitSha =
       release.commitSha ||
-      (await sourceServiceDeps.gitStore.resolveRef(
+      (await exploreCatalogDeps.gitStore.resolveRef(
         dbBinding,
         release.repoId,
         `refs/tags/${release.tag}`,
       )) ||
-      (await sourceServiceDeps.gitStore.resolveRef(
+      (await exploreCatalogDeps.gitStore.resolveRef(
         dbBinding,
         release.repoId,
         release.tag,
       ));
     if (!commitSha) return false;
 
-    const commit = await sourceServiceDeps.gitStore.getCommitData(
+    const commit = await exploreCatalogDeps.gitStore.getCommitData(
       gitObjects,
       commitSha,
     );
@@ -119,14 +132,14 @@ export async function hasInstallableCapsuleForRelease(
     );
     if (!sourcePath) return false;
 
-    const sourceBlob = await sourceServiceDeps.gitStore.getBlobAtPath(
+    const sourceBlob = await exploreCatalogDeps.gitStore.getBlobAtPath(
       gitObjects,
       commit.tree,
       sourcePath,
     );
     return !!sourceBlob;
   } catch (error) {
-    sourceServiceDeps.logWarn("Failed to verify release source for catalog", {
+    exploreCatalogDeps.logWarn("Failed to verify release source for catalog", {
       repoId: release.repoId,
       tag: release.tag,
       error: error instanceof Error ? error.message : String(error),
@@ -226,7 +239,7 @@ export async function listCatalogItems(
     now?: string;
   },
 ): Promise<CatalogResult> {
-  const db = sourceServiceDeps.getDb(dbBinding);
+  const db = exploreCatalogDeps.getDb(dbBinding);
 
   const parsedTags = parseCatalogTags(options.tagsRaw);
   if (parsedTags.invalid) {

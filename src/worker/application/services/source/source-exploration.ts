@@ -1,6 +1,7 @@
 import {
   accounts,
   repositories,
+  resolveDb,
   type SqlDatabaseLike,
 } from "../../../infra/db/index.ts";
 import { and, count, eq, gte, sql } from "drizzle-orm";
@@ -11,7 +12,6 @@ import type {
   ParsedCatalogTags,
   RepositoryWithAccount,
 } from "./explore-types.ts";
-import { sourceServiceDeps } from "./deps.ts";
 
 // Whitelist of allowed ORDER BY columns to prevent SQL injection
 export const ALLOWED_ORDER_BY_COLUMNS = {
@@ -139,7 +139,7 @@ export async function queryReposWithAccount(
     offset?: number;
   },
 ): Promise<RepositoryWithAccount[]> {
-  const db = sourceServiceDeps.getDb(dbBinding);
+  const db = resolveDb(dbBinding);
   const rows = await db.select({
     id: repositories.id,
     name: repositories.name,
@@ -190,7 +190,7 @@ export async function countRepos(
   dbBinding: SqlDatabaseLike,
   conditions: (SQLWrapper | undefined)[],
 ): Promise<number> {
-  const db = sourceServiceDeps.getDb(dbBinding);
+  const db = resolveDb(dbBinding);
   const result = await db.select({ count: count() })
     .from(repositories)
     .where(and(...conditions))

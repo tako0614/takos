@@ -1,5 +1,5 @@
 import type { Env } from "../../../shared/types/index.ts";
-import { sourceServiceDeps } from "./deps.ts";
+import { logWarn } from "../../../shared/utils/logger.ts";
 import {
   fetchCapsuleWorkloadServices,
   type CapsuleWorkloadServiceSummary,
@@ -79,7 +79,7 @@ export function resolveCatalogTakosumiCapsulesReadConfig(
 
   const baseUrl = normalizeAccountsBaseUrl(rawBaseUrl);
   if (!baseUrl) {
-    sourceServiceDeps.logWarn(
+    logWarn(
       "Skipping canonical Capsule readback because the Takosumi URL is invalid",
       { baseUrl: rawBaseUrl },
     );
@@ -164,7 +164,7 @@ export async function fetchCatalogCapsulesForWorkspace(
       headers: requestHeaders(config),
     });
     if (!response.ok) {
-      sourceServiceDeps.logWarn("Failed to list canonical Capsules", {
+      logWarn("Failed to list canonical Capsules", {
         status: response.status,
         url: url.toString(),
       });
@@ -181,7 +181,7 @@ export async function fetchCatalogCapsulesForWorkspace(
       (capsule): capsule is CatalogCapsuleRecord => capsule !== null,
     );
   } catch (error) {
-    sourceServiceDeps.logWarn("Failed to list canonical Capsules", {
+    logWarn("Failed to list canonical Capsules", {
       url: url.toString(),
       error: error instanceof Error ? error.message : String(error),
     });
