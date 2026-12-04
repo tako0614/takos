@@ -7,10 +7,8 @@ import {
   ServiceUnavailableError,
 } from "@takos/worker-platform-utils/errors";
 
-import {
-  type FeaturedAppCatalogEntry,
-  resolveFeaturedAppCatalogForBootstrap,
-} from "../../application/services/source/featured-apps/index.ts";
+import type { FeaturedAppCatalogEntry } from "../../application/services/source/featured-apps/featured-app-catalog-types.ts";
+import { resolveFeaturedAppCatalogForBootstrap } from "../../application/services/source/featured-apps/featured-app-resolution.ts";
 import {
   approveAndApplyInstallableAppCapsule,
   approveAndApplyInstallableAppRevision,
