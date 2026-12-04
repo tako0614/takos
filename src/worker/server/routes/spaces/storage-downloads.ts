@@ -5,15 +5,15 @@ import {
   requireSpaceAccess,
 } from "../route-auth.ts";
 import { zValidator } from "../zod-validator.ts";
+import { FILE_URL_EXPIRY_SECONDS } from "../../../application/services/space-storage/space-storage-shared.ts";
+import { writeFileContent } from "../../../application/services/space-storage/space-storage-content.ts";
+import { readFileContent } from "../../../application/services/space-storage/space-storage-content-read.ts";
 import {
-  FILE_URL_EXPIRY_SECONDS,
   getStorageDownloadMetadata,
   getStorageItem,
   getStorageItemByPath,
   listStorageFilesForArchive,
-  readFileContent,
-  writeFileContent,
-} from "../../../application/services/space-storage/index.ts";
+} from "../../../application/services/space-storage/space-storage-metadata.ts";
 import { createZipStream } from "../../../shared/utils/zip-stream.ts";
 import {
   BadRequestError,
