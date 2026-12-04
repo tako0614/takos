@@ -4,16 +4,12 @@ import type { ControlPlatform } from "./platform/platform-config.ts";
 import { buildWorkersWebPlatform } from "./platform/adapters/workers.ts";
 import { createWebWorker as createNeutralWebWorker } from "./web-core.ts";
 
-export {
-  SessionDO,
-  RunNotifierDO,
-  NotificationNotifierDO,
-  RateLimiterDO,
-  RoutingDO,
-  webApp,
-  getWebApp,
-  createWebApp,
-} from "./web-core.ts";
+export { SessionDO } from "./runtime/durable-objects/session.ts";
+export { RunNotifierDO } from "./runtime/durable-objects/run-notifier.ts";
+export { NotificationNotifierDO } from "./runtime/durable-objects/notification-notifier.ts";
+export { RateLimiterDO } from "./runtime/durable-objects/rate-limiter.ts";
+export { RoutingDO } from "./runtime/durable-objects/routing.ts";
+export { webApp, getWebApp, createWebApp } from "./web-core.ts";
 
 /** Preserve the Workers default for existing Web entrypoint consumers. */
 export function createWebWorker(

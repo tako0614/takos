@@ -56,13 +56,6 @@ import {
   guardRequestSchema,
 } from "./platform/migrations/schema-gate.ts";
 
-// Durable Object exports for wrangler.toml bindings.
-export { SessionDO } from "./runtime/durable-objects/session.ts";
-export { RunNotifierDO } from "./runtime/durable-objects/run-notifier.ts";
-export { NotificationNotifierDO } from "./runtime/durable-objects/notification-notifier.ts";
-export { RateLimiterDO } from "./runtime/durable-objects/rate-limiter.ts";
-export { RoutingDO } from "./runtime/durable-objects/routing.ts";
-
 // Cached environment validation guard.
 const envGuard = createEnvGuard(validateWebEnv);
 
