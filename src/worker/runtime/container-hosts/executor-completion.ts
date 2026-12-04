@@ -320,17 +320,22 @@ async function runCommittedCompletionFollowUps(input: {
   }
 }
 
-/**
- * Commit the product-owned transcript and terminal run ledger as one
- * lease-fenced DB operation. The notifier is deliberately post-commit and
- * best-effort; SQL remains replay authority.
- */
-export async function handleCompleteRun(
+type CompleteRunFields = {
+  runId: string;
+  serviceId: string;
+  status: CompleteRunStatus;
+  messages: CompleteRunMessage[];
+  leaseVersion: number;
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number | undefined;
+};
+
+function decodeCompleteRunFields(
   body: Record<string, unknown>,
-  env: Env,
-): Promise<Response> {
-  const runId = typeof body.runId === "string" ? body.runId : null;
-  const serviceId = readRunServiceId(body);
+  runId: string | null,
+  serviceId: string | null,
+): CompleteRunFields | string {
   const status = body.status as CompleteRunStatus | undefined;
   const usage = body.usage as Record<string, unknown> | undefined;
   const messages = parseCompleteRunMessages(body.messages);
@@ -340,40 +345,75 @@ export async function handleCompleteRun(
   const cachedInputTokens = usage?.cachedInputTokens;
   const validUsageInteger = (value: unknown): value is number =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-  const rejectInvalidPayload = (reason: string): Response => {
-    logWarn("Complete run payload rejected", {
-      module: "executor-host",
-      ...(runId ? { runId } : {}),
-      reason,
-    });
-    return err(`Invalid complete-run payload: ${reason}`, 400);
-  };
-  if (!runId) return rejectInvalidPayload("run_id");
-  if (!serviceId) return rejectInvalidPayload("service_id");
+  if (!runId) return "run_id";
+  if (!serviceId) return "service_id";
   if (status !== "completed" && status !== "failed") {
-    return rejectInvalidPayload("status");
+    return "status";
   }
-  if (!usage) return rejectInvalidPayload("usage");
+  if (!usage) return "usage";
   if (!validUsageInteger(inputTokens)) {
-    return rejectInvalidPayload("input_tokens");
+    return "input_tokens";
   }
   if (!validUsageInteger(outputTokens)) {
-    return rejectInvalidPayload("output_tokens");
+    return "output_tokens";
   }
   if (
     cachedInputTokens !== undefined &&
     (!validUsageInteger(cachedInputTokens) || cachedInputTokens > inputTokens)
   ) {
-    return rejectInvalidPayload("cached_input_tokens");
+    return "cached_input_tokens";
   }
   if (
     typeof leaseVersion !== "number" ||
     !Number.isSafeInteger(leaseVersion) ||
     leaseVersion < 0
   ) {
-    return rejectInvalidPayload("lease_version");
+    return "lease_version";
   }
-  if (messages === null) return rejectInvalidPayload("transcript");
+  if (messages === null) return "transcript";
+  return {
+    runId,
+    serviceId,
+    status,
+    messages,
+    leaseVersion,
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+  };
+}
+
+/**
+ * Commit the product-owned transcript and terminal run ledger as one
+ * lease-fenced DB operation. The notifier is deliberately post-commit and
+ * best-effort; SQL remains replay authority.
+ */
+export async function handleCompleteRun(
+  body: Record<string, unknown>,
+  env: Env,
+): Promise<Response> {
+  const rawRunId = typeof body.runId === "string" ? body.runId : null;
+  const rawServiceId = readRunServiceId(body);
+  const fields = decodeCompleteRunFields(body, rawRunId, rawServiceId);
+  const rejectInvalidPayload = (reason: string): Response => {
+    logWarn("Complete run payload rejected", {
+      module: "executor-host",
+      ...(rawRunId ? { runId: rawRunId } : {}),
+      reason,
+    });
+    return err(`Invalid complete-run payload: ${reason}`, 400);
+  };
+  if (typeof fields === "string") return rejectInvalidPayload(fields);
+  const {
+    runId,
+    serviceId,
+    status,
+    messages,
+    leaseVersion,
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+  } = fields;
   // completeRunAtomically owns both the active-lease CAS and exact committed
   // outcome replay check. Allow the same token-bound terminal lease to reach
   // that replay check; a reclaimed service/lease remains fenced immediately.
