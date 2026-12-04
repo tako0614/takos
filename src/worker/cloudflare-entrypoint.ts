@@ -15,7 +15,7 @@ export {
   ExecutorContainerTier2,
   ExecutorContainerTier3,
   TakosAgentExecutorContainer,
-} from "./runtime/container-hosts/executor-host.ts";
+} from "./runtime/container-hosts/executor-container.ts";
 
 /**
  * Binding-only HTTP entrypoint for outbound Web/MCP requests.

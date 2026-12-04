@@ -92,7 +92,7 @@ test("neutral Web starts without loading Cloudflare executor classes", async () 
       name: "deny Cloudflare executor class modules",
       setup(build) {
         build.onLoad(
-          { filter: /\\/container-hosts\\/(executor-host|container-runtime)\\.ts$/ },
+          { filter: /\\/container-hosts\\/(executor-host|executor-container|container-runtime)\\.ts$/ },
           () => { throw new Error("Neutral Web loaded a Cloudflare executor class"); }
         );
       },
@@ -150,12 +150,19 @@ test("Cloudflare entrypoint preserves Worker exports without loading the compati
     mock.module("cloudflare:workers", () => ({ WorkerEntrypoint }));
 
     let loadCompatibilityEntry = false;
+    let loadExecutorHostFacade = false;
     Bun.plugin({
       name: "Cloudflare Worker entrypoint fixture",
       setup(build) {
         build.onLoad({ filter: /\/src\/worker\/index\.ts$/ }, async ({ path }) => {
           if (!loadCompatibilityEntry) {
             throw new Error("Cloudflare entry loaded the compatibility entry");
+          }
+          return { contents: await Bun.file(path).text(), loader: "ts" };
+        });
+        build.onLoad({ filter: /\/src\/worker\/runtime\/container-hosts\/executor-host\.ts$/ }, async ({ path }) => {
+          if (!loadExecutorHostFacade) {
+            throw new Error("Worker binding entry loaded the executor-host compatibility facade");
           }
           return { contents: await Bun.file(path).text(), loader: "ts" };
         });
@@ -187,6 +194,29 @@ test("Cloudflare entrypoint preserves Worker exports without loading the compati
     }
     if (!(cloudflare.TakosEgressEntrypoint.prototype instanceof WorkerEntrypoint)) {
       throw new Error("Missing egress entrypoint base");
+    }
+
+    loadExecutorHostFacade = true;
+    const facade = await import("takos-worker/runtime/container-hosts/executor-host");
+    const owner = await import("./src/worker/runtime/container-hosts/executor-container.ts");
+    const handler = await import("./src/worker/runtime/container-hosts/executor-host-handler.ts");
+    const auth = await import("./src/worker/runtime/container-hosts/executor-auth.ts");
+    for (const name of [
+      "ExecutorContainerTier1", "ExecutorContainerTier2", "ExecutorContainerTier3",
+      "TakosAgentExecutorContainer",
+    ]) {
+      if (facade[name] !== cloudflare[name] || owner[name] !== cloudflare[name]) {
+        throw new Error("Changed executor class identity " + name);
+      }
+    }
+    for (const name of [
+      "default", "AgentControlBodyError", "readBoundedAgentControlJson",
+      "rejectsLegacySplitFinalization", "revokeRunProxyTokens",
+    ]) {
+      if (facade[name] !== handler[name]) throw new Error("Changed executor handler export " + name);
+    }
+    if (facade.getRequiredProxyCapability !== auth.getRequiredProxyCapability) {
+      throw new Error("Changed executor scope helper identity");
     }
   `;
   const child = Bun.spawn([process.execPath, "-e", program], {
