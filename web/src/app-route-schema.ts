@@ -1,3 +1,4 @@
+import { getStorageParentPath as getRouteParentPath } from "./lib/storage-path.ts";
 import type { RouteState, View } from "./types/index.ts";
 
 type RouteParts = string[];
@@ -54,11 +55,7 @@ export function parsePositiveRouteInt(
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-export function getRouteParentPath(path: string): string {
-  const parts = path.split("/").filter(Boolean);
-  if (parts.length <= 1) return "/";
-  return `/${parts.slice(0, -1).join("/")}`;
-}
+export { getRouteParentPath };
 
 function appendSearchParams(pathname: string, params: URLSearchParams): string {
   const query = params.toString();

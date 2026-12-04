@@ -210,10 +210,7 @@ export function StoragePage(props: StoragePageProps) {
 
   const navigateUp = () => {
     if (currentPath() === "/") return;
-    const parts = currentPath().split("/").filter(Boolean);
-    parts.pop();
-    const newPath = parts.length > 0 ? "/" + parts.join("/") : "/";
-    loadFiles(newPath);
+    loadFiles(getParentPath(currentPath()));
     setSelectedFiles(new Set<string>());
   };
 

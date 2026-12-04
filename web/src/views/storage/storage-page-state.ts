@@ -1,12 +1,9 @@
+import { getStorageParentPath as getParentPath } from "../../lib/storage-path.ts";
 import type { RouteState } from "../../types/index.ts";
 import type { StorageFile } from "../../types/index.ts";
 import type { FileHandler } from "./storageUtils.tsx";
 
-export function getParentPath(path: string): string {
-  const parts = path.split("/").filter(Boolean);
-  if (parts.length <= 1) return "/";
-  return `/${parts.slice(0, -1).join("/")}`;
-}
+export { getParentPath };
 
 export function resolveStorageInitialPath(
   initialPath?: string,
