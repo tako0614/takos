@@ -2,8 +2,11 @@ import { test } from "bun:test";
 import { assertEquals } from "@takos/test/assert";
 
 import type { Env } from "../../../../shared/types/index.ts";
-import { listCatalogItems, safeCatalogIcon } from "../explore-catalog.ts";
-import { sourceServiceDeps } from "../deps.ts";
+import {
+  exploreCatalogDeps,
+  listCatalogItems,
+  safeCatalogIcon,
+} from "../explore-catalog.ts";
 import {
   bundleDeployments,
   repoReleaseAssets,
@@ -94,23 +97,19 @@ async function withInstallableCapsulePath<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   const hasCapsule = capsulePath !== null;
-  const originalGitStore = sourceServiceDeps.gitStore;
-  (
-    sourceServiceDeps as {
-      gitStore: typeof sourceServiceDeps.gitStore;
-    }
-  ).gitStore = {
-    ...sourceServiceDeps.gitStore,
+  const originalGitStore = exploreCatalogDeps.gitStore;
+  exploreCatalogDeps.gitStore = {
+    ...originalGitStore,
     getCommitData: (async () =>
       ({
         tree: "tree-1",
-      }) as unknown) as typeof sourceServiceDeps.gitStore.getCommitData,
+      }) as unknown) as typeof exploreCatalogDeps.gitStore.getCommitData,
     listDirectory: (async (_bucket: unknown, _treeSha: string, path = "") =>
       path === ""
         ? hasCapsule && capsulePath
           ? [{ name: capsulePath, mode: "100644", sha: "blob-1" }]
           : []
-        : []) as typeof sourceServiceDeps.gitStore.listDirectory,
+        : []) as typeof exploreCatalogDeps.gitStore.listDirectory,
     getBlobAtPath: (async (
       _bucket: unknown,
       _treeSha: string,
@@ -118,17 +117,13 @@ async function withInstallableCapsulePath<T>(
     ) =>
       hasCapsule && filePath === capsulePath
         ? new Uint8Array([1])
-        : null) as typeof sourceServiceDeps.gitStore.getBlobAtPath,
+        : null) as typeof exploreCatalogDeps.gitStore.getBlobAtPath,
   };
 
   try {
     return await fn();
   } finally {
-    (
-      sourceServiceDeps as {
-        gitStore: typeof sourceServiceDeps.gitStore;
-      }
-    ).gitStore = originalGitStore;
+    exploreCatalogDeps.gitStore = originalGitStore;
   }
 }
 
