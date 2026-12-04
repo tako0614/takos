@@ -11,8 +11,10 @@ import type {
   Space,
   SpaceStorageFile,
   Thread,
+  ThreadCreateRequest,
   ThreadHistoryQuery,
   ThreadHistoryResponse,
+  ThreadUpdateRequest,
 } from "takos-api-contract/shared/types";
 import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 
@@ -79,6 +81,26 @@ type ThreadGetInputIsExact = Assert<
 type ThreadGetOutputIsExact = Assert<
   Equal<InferResponseType<ThreadGet>, { thread: Thread }>
 >;
+type ThreadCreate = typeof exactRpc.spaces[":spaceId"]["threads"]["$post"];
+type ThreadUpdate = typeof exactRpc.threads[":id"]["$patch"];
+type ThreadDelete = typeof exactRpc.threads[":id"]["$delete"];
+type ThreadArchive = typeof exactRpc.threads[":id"]["archive"]["$post"];
+type ThreadUnarchive = typeof exactRpc.threads[":id"]["unarchive"]["$post"];
+type _ThreadMutationContracts = [
+  Assert<SameShape<
+    InferRequestType<ThreadCreate>,
+    { param: { spaceId: string }; json: ThreadCreateRequest }
+  >>,
+  Assert<Equal<InferResponseType<ThreadCreate, 201>, { thread: Thread }>>,
+  Assert<SameShape<
+    InferRequestType<ThreadUpdate>,
+    { param: { id: string }; json: ThreadUpdateRequest }
+  >>,
+  Assert<Equal<InferResponseType<ThreadUpdate>, { thread: Thread | null }>>,
+  Assert<Equal<InferResponseType<ThreadDelete>, { success: true }>>,
+  Assert<Equal<InferResponseType<ThreadArchive>, { success: true }>>,
+  Assert<Equal<InferResponseType<ThreadUnarchive>, { success: true }>>,
+];
 type ThreadHistoryGet = typeof exactRpc.threads[":id"]["history"]["$get"];
 type ThreadHistoryRequest = InferRequestType<ThreadHistoryGet>;
 type ThreadHistoryRequestQueryIsExact = Assert<

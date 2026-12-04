@@ -14,6 +14,18 @@ export interface Thread {
   updated_at: string;
 }
 
+export interface ThreadCreateRequest {
+  title?: string;
+  locale?: "ja" | "en";
+}
+
+export interface ThreadUpdateRequest {
+  title?: string;
+  locale?: "ja" | "en" | null;
+  status?: ThreadStatus;
+  context_window?: number;
+}
+
 /**
  * Canonical MessageRole definition.
  * Shared by Takos control and agent runtime surfaces.

@@ -1,6 +1,6 @@
 import { type Accessor, createEffect, createSignal, onCleanup, type Setter } from "solid-js";
 import type { TranslationKey } from "../../../store/i18n.ts";
-import { rpc, rpcJson, rpcPath } from "../../../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson, rpcPath } from "../../../lib/rpc.ts";
 import { truncateByCodepoint } from "../../../lib/format.ts";
 import type { Message, Run } from "../../../types/index.ts";
 import type { ChatAttachmentMetadata } from "../messageMetadata.ts";
@@ -246,7 +246,7 @@ export function useChatMessages({
           const titleSource = trimmedInput || uploadedAttachments[0]?.name ||
             "";
           const title = truncateByCodepoint(titleSource, 50);
-          const titleRes = await rpc.threads[":id"].$patch({
+          const titleRes = await exactRpc.threads[":id"].$patch({
             param: { id: currentThreadId },
             json: { title },
           });

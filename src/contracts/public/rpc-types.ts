@@ -6,7 +6,12 @@ import type {
   AgentTaskPriority,
   AgentTaskStatus,
 } from "./shared/agent-task-types.ts";
-import type { Message, Thread } from "./shared/thread-types.ts";
+import type {
+  Message,
+  Thread,
+  ThreadCreateRequest,
+  ThreadUpdateRequest,
+} from "./shared/thread-types.ts";
 import type { ThreadShareRecord } from "./shared/thread-share-types.ts";
 import type {
   ThreadHistoryQuery,
@@ -445,9 +450,25 @@ type KnownApiRouteSchema = {
       ApiRouteParam<"spaceId"> & { query?: { status?: string } },
       { threads: Thread[] }
     >;
+    $post: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & ApiRouteJson<ThreadCreateRequest>,
+      { thread: Thread },
+      201
+    >;
   };
   "/threads/:id": {
     $get: JsonEndpoint<ApiRouteParam<"id">, { thread: Thread }>;
+    $patch: JsonEndpoint<
+      ApiRouteParam<"id"> & ApiRouteJson<ThreadUpdateRequest>,
+      { thread: Thread | null }
+    >;
+    $delete: JsonEndpoint<ApiRouteParam<"id">, { success: true }>;
+  };
+  "/threads/:id/archive": {
+    $post: JsonEndpoint<ApiRouteParam<"id">, { success: true }>;
+  };
+  "/threads/:id/unarchive": {
+    $post: JsonEndpoint<ApiRouteParam<"id">, { success: true }>;
   };
   "/threads/:id/share": {
     $post: JsonEndpoint<

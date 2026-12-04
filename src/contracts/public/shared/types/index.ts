@@ -50,6 +50,8 @@ export type {
 export type {
   Message,
   Thread,
+  ThreadCreateRequest,
+  ThreadUpdateRequest,
 } from "../thread-types.ts";
 
 export type {

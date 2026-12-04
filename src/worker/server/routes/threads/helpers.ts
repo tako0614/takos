@@ -1,15 +1,9 @@
 import { BadRequestError } from "@takos/worker-platform-utils/errors";
 import type { ThreadStatus } from "../../../shared/types/index.ts";
+import type { ThreadUpdateRequest } from "takos-api-contract/shared/types";
 import type { ThreadShareMode } from "../../../application/services/threads/thread-shares.ts";
 import { requireFound } from "../validation-utils.ts";
 import type { checkThreadAccess } from "../../../application/services/threads/thread-service.ts";
-
-type ThreadUpdateInput = {
-  title?: string;
-  locale?: "ja" | "en" | null;
-  status?: ThreadStatus;
-  context_window?: number;
-};
 
 type ThreadShareInput = {
   mode?: ThreadShareMode;
@@ -24,7 +18,7 @@ export function requireThreadAccess(
   return requireFound(access, "Thread");
 }
 
-export function buildThreadUpdates(body: ThreadUpdateInput) {
+export function buildThreadUpdates(body: ThreadUpdateRequest) {
   const updates: {
     title?: string | null;
     locale?: "ja" | "en" | null;
