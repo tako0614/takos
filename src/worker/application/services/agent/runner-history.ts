@@ -8,8 +8,7 @@ import type { Env } from "../../../shared/types/index.ts";
 import type { AgentMessage, ToolCall } from "./agent-models.ts";
 import { getDb, messages, runs, threads } from "../../../infra/db/index.ts";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { resolveHistoryTokenBudget } from "./model-catalog.ts";
-import { estimateTokens } from "./prompt-budget.ts";
+import { estimateTokens, resolveHistoryTokenBudget } from "./prompt-budget.ts";
 import { hydrateMessageBatches } from "../offload/message-hydration.ts";
 import {
   buildThreadContextMessage,
