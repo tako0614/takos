@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import type { ThreadCreateRequest } from "takos-api-contract/shared/types";
 import { z } from "zod";
 import { BadRequestError } from "@takos/worker-platform-utils/errors";
 import type { Env, ThreadStatus } from "../../../shared/types/index.ts";
@@ -28,7 +29,7 @@ const threadSearchQuerySchema = z.object({
 const threadCreateSchema = z.object({
   title: z.string().optional(),
   locale: z.enum(["ja", "en"]).optional(),
-});
+}) satisfies z.ZodType<ThreadCreateRequest>;
 
 export function registerThreadSpaceRoutes(app: ThreadsRouter) {
   app.get(

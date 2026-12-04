@@ -6,7 +6,7 @@ import {
   useContext,
 } from "solid-js";
 import { useAuth } from "../hooks/useAuth.tsx";
-import { exactRpc, rpc, rpcJson } from "../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../lib/rpc.ts";
 import { getSpaceIdentifier } from "../lib/spaces.ts";
 import type { Space, Thread } from "../types/index.ts";
 import { useConfirmDialog } from "./confirm-dialog.ts";
@@ -131,7 +131,7 @@ export const ThreadListProvider: ParentComponent = (props) => {
     if (!confirmed) return;
 
     try {
-      const response = await rpc.threads[":id"].$delete({
+      const response = await exactRpc.threads[":id"].$delete({
         param: { id: threadId },
       });
       await rpcJson(response);
@@ -153,8 +153,8 @@ export const ThreadListProvider: ParentComponent = (props) => {
     try {
       const archive = thread.status !== "archived";
       const response = await (archive
-        ? rpc.threads[":id"].archive.$post({ param: { id: thread.id } })
-        : rpc.threads[":id"].unarchive.$post({ param: { id: thread.id } }));
+        ? exactRpc.threads[":id"].archive.$post({ param: { id: thread.id } })
+        : exactRpc.threads[":id"].unarchive.$post({ param: { id: thread.id } }));
       await rpcJson(response);
       await fetchAllThreads();
       toast.showToast(

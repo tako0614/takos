@@ -7,7 +7,7 @@ import { ChatSearchModal } from "./ChatSearchModal.tsx";
 import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
 import { useMobileHeader } from "../../store/mobile-header.ts";
-import { exactRpc, rpc, rpcJson } from "../../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../lib/rpc.ts";
 import { useChatModelSelection } from "./hooks/useChatModelSelection.ts";
 import {
   findSpaceByIdentifier,
@@ -221,7 +221,7 @@ export function ChatPage(props: ChatPageProps) {
       setJumpToMessageSequence(sequence);
     },
     createThread: async (spaceId, message) => {
-      return await rpc.spaces[":spaceId"].threads.$post({
+      return await exactRpc.spaces[":spaceId"].threads.$post({
         param: { spaceId },
         json: { title: message.slice(0, 60), locale: i18n.lang },
       });

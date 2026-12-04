@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import type { ThreadUpdateRequest } from "takos-api-contract/shared/types";
 import { z } from "zod";
 import { NotFoundError } from "@takos/worker-platform-utils/errors";
 import type { Env } from "../../../shared/types/index.ts";
@@ -21,7 +22,7 @@ const threadUpdateSchema = z.object({
   locale: z.enum(["ja", "en"]).nullable().optional(),
   status: z.enum(["active", "archived", "deleted"]).optional(),
   context_window: z.number().int().min(20).max(200).optional(),
-});
+}) satisfies z.ZodType<ThreadUpdateRequest>;
 
 const threadExportQuerySchema = z.object({
   format: z.string().optional(),
