@@ -1,7 +1,7 @@
 import { type Accessor, createEffect, createSignal, on } from "solid-js";
 import { createLatestRequest } from "../lib/createLatestRequest.ts";
 import { getErrorMessage } from "../lib/errors.ts";
-import { useI18n } from "../store/i18n.ts";
+import { type TranslationKey, useI18n } from "../store/i18n.ts";
 import type {
   McpRegistrySearchResult,
   McpRegistryAuthType,
@@ -121,23 +121,33 @@ export function useMcpRegistry({ spaceId }: UseMcpRegistryOptions) {
     }),
   );
 
-  const search = async (rawQuery: string) => {
+  const createDiscoveryRequest = <Payload>(
+    options: {
+      path: string;
+      parameter: string;
+      normalize: (value: string) => string;
+      fallbackKey: TranslationKey;
+      toResult: (payload: Payload, query: string) => McpRegistrySearchResult;
+    },
+  ) => async (input: string): Promise<McpRegistrySearchResult | null> => {
     const targetSpaceId = currentSpaceId();
-    const query = rawQuery.trim();
+    const query = options.normalize(input);
     if (!targetSpaceId || !query) return null;
+
     const claim = latestSearch.claim(() => targetSpaceId === currentSpaceId());
     setSearchLoading(true);
     setSearchError(null);
     setSearchResult(null);
     try {
       const response = await fetch(
-        `${queryPath("/api/mcp/search", targetSpaceId)}&q=${encodeURIComponent(query)}`,
+        `${queryPath(options.path, targetSpaceId)}&${options.parameter}=${encodeURIComponent(query)}`,
       );
-      const result = await parseApiResponse<McpRegistrySearchResult>(
+      const payload = await parseApiResponse<Payload>(
         response,
-        t("registrySearchFailed"),
+        t(options.fallbackKey),
       );
       if (!claim.won()) return null;
+      const result = options.toResult(payload, query);
       setSearchResult(result);
       return result;
     } catch (cause) {
@@ -145,7 +155,7 @@ export function useMcpRegistry({ spaceId }: UseMcpRegistryOptions) {
       setSearchError(
         cause instanceof Error && cause.message
           ? cause.message
-          : t("registrySearchFailed"),
+          : t(options.fallbackKey),
       );
       return null;
     } finally {
@@ -153,62 +163,45 @@ export function useMcpRegistry({ spaceId }: UseMcpRegistryOptions) {
     }
   };
 
-  const discoverDomain = async (rawDomain: string) => {
-    const targetSpaceId = currentSpaceId();
-    const domain = rawDomain.trim().toLowerCase();
-    if (!targetSpaceId || !domain) return null;
-    const claim = latestSearch.claim(() => targetSpaceId === currentSpaceId());
-    setSearchLoading(true);
-    setSearchError(null);
-    setSearchResult(null);
-    try {
-      const response = await fetch(
-        `${queryPath("/api/mcp/discover", targetSpaceId)}&domain=${encodeURIComponent(domain)}`,
-      );
-      const discovered = await parseApiResponse<McpServerCardDiscoveryResult>(
-        response,
-        t("serverCardDiscoveryFailed"),
-      );
-      if (!claim.won()) return null;
-      const result: McpRegistrySearchResult = {
-        query: domain,
-        candidates: discovered.candidates,
-        source_results: [],
-        source_failures: discovered.failures.map((failure) => ({
-          source_id: `server-card:${domain}`,
-          source_name: domain,
-          source_kind: "server_card",
-          code: "server_card_error",
-          message: failure.message,
-          status: null,
-        })),
-        limitations: {
-          mode: "experimental_server_card",
-          upstream_search: "server_name_substring_only",
-          cached_full_text_aggregation: false,
-          credentials_supported: false,
-          note: "Experimental SEP-2127 MCP Catalog and Server Card discovery.",
-        },
-        discovery: {
-          type: "server_card",
-          experimental: true,
-          catalog_url: discovered.catalog_url,
-        },
-      };
-      setSearchResult(result);
-      return result;
-    } catch (cause) {
-      if (!claim.won()) return null;
-      setSearchError(
-        cause instanceof Error && cause.message
-          ? cause.message
-          : t("serverCardDiscoveryFailed"),
-      );
-      return null;
-    } finally {
-      if (claim.won()) setSearchLoading(false);
-    }
-  };
+  const search = createDiscoveryRequest<McpRegistrySearchResult>({
+    path: "/api/mcp/search",
+    parameter: "q",
+    normalize: (query) => query.trim(),
+    fallbackKey: "registrySearchFailed",
+    toResult: (result) => result,
+  });
+
+  const discoverDomain = createDiscoveryRequest<McpServerCardDiscoveryResult>({
+    path: "/api/mcp/discover",
+    parameter: "domain",
+    normalize: (domain) => domain.trim().toLowerCase(),
+    fallbackKey: "serverCardDiscoveryFailed",
+    toResult: (discovered, domain) => ({
+      query: domain,
+      candidates: discovered.candidates,
+      source_results: [],
+      source_failures: discovered.failures.map((failure) => ({
+        source_id: `server-card:${domain}`,
+        source_name: domain,
+        source_kind: "server_card",
+        code: "server_card_error",
+        message: failure.message,
+        status: null,
+      })),
+      limitations: {
+        mode: "experimental_server_card",
+        upstream_search: "server_name_substring_only",
+        cached_full_text_aggregation: false,
+        credentials_supported: false,
+        note: "Experimental SEP-2127 MCP Catalog and Server Card discovery.",
+      },
+      discovery: {
+        type: "server_card",
+        experimental: true,
+        catalog_url: discovered.catalog_url,
+      },
+    }),
+  });
 
   const createSource = async (input: McpRegistrySourceInput) => {
     const targetSpaceId = currentSpaceId();
