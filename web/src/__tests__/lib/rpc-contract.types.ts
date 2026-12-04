@@ -10,6 +10,7 @@ import type {
   AgentTaskRunSummary,
   Space,
   SpaceStorageFile,
+  Thread,
   ThreadHistoryQuery,
   ThreadHistoryResponse,
 } from "takos-api-contract/shared/types";
@@ -60,6 +61,23 @@ type SpaceDeleteResponseIsExact = Assert<
 >;
 type ThreadShareListResponse = InferResponseType<
   typeof exactRpc.threads[":id"]["shares"]["$get"]
+>;
+type SpaceThreadList = typeof exactRpc.spaces[":spaceId"]["threads"]["$get"];
+type ThreadGet = typeof exactRpc.threads[":id"]["$get"];
+type SpaceThreadListInputIsExact = Assert<
+  SameShape<
+    InferRequestType<SpaceThreadList>,
+    { param: { spaceId: string }; query?: { status?: string } }
+  >
+>;
+type SpaceThreadListOutputIsExact = Assert<
+  Equal<InferResponseType<SpaceThreadList>, { threads: Thread[] }>
+>;
+type ThreadGetInputIsExact = Assert<
+  SameShape<InferRequestType<ThreadGet>, { param: { id: string } }>
+>;
+type ThreadGetOutputIsExact = Assert<
+  Equal<InferResponseType<ThreadGet>, { thread: Thread }>
 >;
 type ThreadHistoryGet = typeof exactRpc.threads[":id"]["history"]["$get"];
 type ThreadHistoryRequest = InferRequestType<ThreadHistoryGet>;
@@ -601,6 +619,10 @@ type _SpaceModelFieldIsExact = SpaceModelFieldIsExact;
 type _SpaceCreateResponseIsExact = SpaceCreateResponseIsExact;
 type _SpaceUpdateResponseIsExact = SpaceUpdateResponseIsExact;
 type _SpaceDeleteResponseIsExact = SpaceDeleteResponseIsExact;
+type _SpaceThreadListInputIsExact = SpaceThreadListInputIsExact;
+type _SpaceThreadListOutputIsExact = SpaceThreadListOutputIsExact;
+type _ThreadGetInputIsExact = ThreadGetInputIsExact;
+type _ThreadGetOutputIsExact = ThreadGetOutputIsExact;
 type _ThreadShareListResponseIsExact = ThreadShareListResponseIsExact;
 type _ThreadHistoryRequestQueryIsExact = ThreadHistoryRequestQueryIsExact;
 type _ThreadHistoryResponseIsExact = ThreadHistoryResponseIsExact;

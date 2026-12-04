@@ -123,10 +123,10 @@ export function ChatPage(props: ChatPageProps) {
       setSelectedThread((prev) => (prev?.id === currentThreadId ? prev : null));
       const fetchThread = async () => {
         try {
-          const res = await rpc.threads[":id"].$get({
+          const res = await exactRpc.threads[":id"].$get({
             param: { id: currentThreadId },
           });
-          const data = await rpcJson<{ thread: Thread }>(res, {
+          const data = await rpcJson(res, {
             isCurrent: () => !cancelled,
           });
           if (cancelled) return;
@@ -212,7 +212,7 @@ export function ChatPage(props: ChatPageProps) {
     threadId: () => props.initialThreadId,
     selectedModel: modelSelection.selectedModel,
     loadThread: async (threadId) => {
-      return await rpc.threads[":id"].$get({ param: { id: threadId } });
+      return await exactRpc.threads[":id"].$get({ param: { id: threadId } });
     },
     onSearchSelected: ({ thread, messageId, sequence }) => {
       setSelectedThread(thread);

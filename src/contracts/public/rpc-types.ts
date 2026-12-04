@@ -440,6 +440,15 @@ type KnownApiRouteSchema = {
     >;
     $delete: JsonEndpoint<ApiRouteParam<"id">, { success: true }>;
   };
+  "/spaces/:spaceId/threads": {
+    $get: JsonEndpoint<
+      ApiRouteParam<"spaceId"> & { query?: { status?: string } },
+      { threads: Thread[] }
+    >;
+  };
+  "/threads/:id": {
+    $get: JsonEndpoint<ApiRouteParam<"id">, { thread: Thread }>;
+  };
   "/threads/:id/share": {
     $post: JsonEndpoint<
       ApiRouteParam<"id"> & ApiRouteJson<ThreadShareCreateRequest>,

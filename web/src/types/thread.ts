@@ -6,7 +6,6 @@ import type {
   AgentTaskRunSummary,
   Message as BackendMessage,
   Run as BackendRun,
-  Thread as BackendThread,
 } from "takos-api-contract/shared/types";
 
 export type { ToolExecution } from "takos-api-contract/shared/types";
@@ -22,14 +21,7 @@ export type { ThreadHistoryRunNode } from "takos-api-contract/shared/types";
 export type { ThreadHistoryFocus } from "takos-api-contract/shared/types";
 export type { ThreadHistoryTaskContext } from "takos-api-contract/shared/types";
 
-/**
- * Frontend Thread: narrows `title` to non-null string and `status` to exclude
- * the 'deleted' state (deleted threads are never shown in UI).
- */
-export interface Thread extends Omit<BackendThread, "title" | "status"> {
-  title: string;
-  status: "active" | "archived";
-}
+export type { Thread } from "takos-api-contract/shared/types";
 
 /**
  * Frontend Message: makes `tool_calls` and `tool_call_id` optional since they
