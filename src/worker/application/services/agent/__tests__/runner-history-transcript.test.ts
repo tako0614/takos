@@ -3,8 +3,9 @@ import type { AgentMessage } from "../agent-models.ts";
 import {
   groupCoherentHistoryCandidates,
   isValidToolCallsArray,
+  projectConversationHistory,
   type ConversationHistoryCandidate,
-} from "../runner-history.ts";
+} from "../conversation-history-projection.ts";
 
 function candidate(
   sequence: number,
@@ -105,4 +106,33 @@ describe("provider-coherent conversation history", () => {
     });
     expect(groups[1][0].sequence).toBe(2);
   });
+});
+
+test("the retained history and retrieval bounds come from the same projection", () => {
+  const older = {
+    id: "older-message",
+    role: "user",
+    content: "earlier work",
+    toolCalls: null,
+    toolCallId: null,
+    metadata: "{}",
+    sequence: 3,
+    terminalWitness: 0,
+  };
+  const latest = {
+    ...older,
+    id: "latest-message",
+    content: "continue with the draft",
+    sequence: 5,
+  };
+
+  const projected = projectConversationHistory([older, latest], 1);
+
+  expect(projected.agentMessages).toEqual([
+    { role: "user", content: latest.content },
+  ]);
+  expect(projected.recentMessageCount).toBe(1);
+  expect(projected.lastUserQuery).toBe(latest.content);
+  expect(projected.oldestRecentSequence).toBe(5);
+  expect([...projected.excludeSequences]).toEqual([3, 5]);
 });
