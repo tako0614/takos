@@ -8,6 +8,12 @@ import { buildChatMessageMetadata, parseChatMessageMetadata } from "../messageMe
 import { buildChatAttachmentPath } from "./useChatAttachments.ts";
 import { createLatestRequest } from "../../../lib/createLatestRequest.ts";
 import { type ChatSendRecovery, useChatSendRecoveryStore } from "../../../hooks/chat-send-recovery.tsx";
+import {
+  canRetryReplyDirectly,
+  isCheckedUnknownReply,
+  isDraftRecovery,
+  requiresDismissConfirmation,
+} from "../send-recovery-actions.ts";
 export type { ChatSendRecovery } from "../../../hooks/chat-send-recovery.tsx";
 
 export interface ChatSendSyncResult {
@@ -295,8 +301,8 @@ export function useChatMessages({
 
   const retryReply = async (expected: ChatSendRecovery, confirmedNew = false) => {
     if (sendRecovery() !== expected || threadId() !== expected.threadId || expected.pending || isLoading() || recoveryBusy()) return;
-    if (expected.kind !== "reply-rejected" && expected.kind !== "reply-known" &&
-      !(expected.kind === "reply-unknown" && expected.checked && confirmedNew)) return;
+    if (!canRetryReplyDirectly(expected.kind) &&
+      !(isCheckedUnknownReply(expected) && confirmedNew)) return;
     onRecoveryIntent?.();
     const claim = requests.claim(() => threadId() === expected.threadId);
     setError(null);
@@ -312,13 +318,13 @@ export function useChatMessages({
 
   const restoreSendDraft = (expected: ChatSendRecovery) => {
     if (sendRecovery() !== expected || threadId() !== expected.threadId || expected.pending || isLoading() || recoveryBusy() ||
-      input() || attachedFiles().length > 0 || !["unsent", "message-unknown"].includes(expected.kind)) return;
+      input() || attachedFiles().length > 0 || !isDraftRecovery(expected.kind)) return;
     setInput(expected.text); setAttachedFiles(expected.files); store.replace(expected.threadId, expected, null); setError(null);
   };
 
   const dismissSendRecovery = (expected: ChatSendRecovery, confirmed = false) => {
     if (sendRecovery() !== expected || threadId() !== expected.threadId || expected.pending || isLoading() || recoveryBusy()) return;
-    if (["unsent", "message-unknown", "reply-unknown"].includes(expected.kind) && !confirmed) return;
+    if (requiresDismissConfirmation(expected.kind) && !confirmed) return;
     store.replace(expected.threadId, expected, null); setError(null);
   };
 

@@ -3,6 +3,12 @@ import type { ChatSendRecovery as Recovery } from "../../hooks/chat-send-recover
 import { useI18n } from "../../store/i18n.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
 import { createLatestRequest } from "../../lib/createLatestRequest.ts";
+import {
+  canRetryReplyDirectly,
+  isCheckedUnknownReply,
+  isDraftRecovery,
+  requiresDismissConfirmation,
+} from "./send-recovery-actions.ts";
 
 interface Props {
   recovery: Recovery | null;
@@ -23,7 +29,7 @@ export function ChatSendRecovery(props: Props) {
   const busy = () => props.busy || props.recovery?.pending === true;
   const dismiss = async (expected: Recovery) => {
     const claim = intents.claim(() => props.recovery === expected);
-    const uncertain = ["unsent", "message-unknown", "reply-unknown"].includes(expected.kind);
+    const uncertain = requiresDismissConfirmation(expected.kind);
     if (!uncertain || await confirm({ title: t("writeNewMessage"), message: t("dismissSendRecoveryWarning"),
       confirmText: t("writeNewMessage"), cancelText: t("cancel") })) {
       if (claim.won()) props.onDismiss(expected, uncertain);
@@ -45,22 +51,22 @@ export function ChatSendRecovery(props: Props) {
       : receipt().kind === "reply-known" ? "replyCreatedReconnect"
       : receipt().kind === "reply-unknown" ? "replyStatusUnknown"
       : receipt().kind === "message-unknown" ? "messageSaveUnknown" : "unsentDraftAvailable")}</p>
-    <Show when={receipt().kind === "unsent" || receipt().kind === "message-unknown"}>
+    <Show when={isDraftRecovery(receipt().kind)}>
       <p class="mt-1 text-sm whitespace-pre-wrap break-words max-h-28 overflow-auto">{receipt().text}</p>
       <For each={receipt().files}>{(file) => <p class="text-xs break-all">{file.name}</p>}</For>
     </Show>
     <div class="mt-2 flex flex-wrap gap-2">
-      <Show when={receipt().kind === "reply-rejected" || receipt().kind === "reply-known"}>
+      <Show when={canRetryReplyDirectly(receipt().kind)}>
         <button type="button" class={button} disabled={busy()} aria-label={t(receipt().kind === "reply-known" ? "reconnectReply" : "retryReply")}
           onClick={() => void props.onRetry(receipt())}>{t(receipt().kind === "reply-known" ? "reconnectReply" : "retryReply")}</button>
       </Show>
       <Show when={receipt().kind !== "unsent"}>
         <button type="button" class={button} disabled={busy()} onClick={() => void props.onCheck(receipt())}>{t("checkReplyStatus")}</button>
       </Show>
-      <Show when={receipt().kind === "reply-unknown" && receipt().checked}>
+      <Show when={isCheckedUnknownReply(receipt())}>
         <button type="button" class={button} disabled={busy()} onClick={() => void confirmNew(receipt(), false)}>{t("startAnotherReply")}</button>
       </Show>
-      <Show when={receipt().kind === "unsent" || receipt().kind === "message-unknown"}>
+      <Show when={isDraftRecovery(receipt().kind)}>
         <button type="button" class={button} disabled={busy() || !props.canRestore}
           onClick={() => receipt().kind === "unsent" ? props.onRestore(receipt()) : void confirmNew(receipt(), true)}>{t(receipt().kind === "unsent" ? "restoreDraft" : "restoreAsNewMessage")}</button>
       </Show>
