@@ -72,6 +72,26 @@ export type NotificationPushGatewayBatchResult = {
   readonly reason?: string;
 };
 
+type GatewayBatchCounts = Pick<
+  NotificationPushGatewayBatchResult,
+  | "deviceCount"
+  | "rejectedCount"
+  | "deletedRejectedCount"
+  | "permanentDeviceFailureCount"
+>;
+
+type GatewayBatchFailure = {
+  readonly status: Exclude<
+    NotificationPushGatewayBatchResult["status"],
+    "delivered"
+  >;
+  readonly attempts: number;
+  readonly failureKind: NotificationPushGatewayFailureKind;
+  readonly reason: string;
+  readonly responseStatus?: number;
+  readonly retryAfterSeconds?: number;
+};
+
 export interface NotificationPushDeliveryResult {
   readonly selectedPusherCount: number;
   readonly selectionTruncated: boolean;
@@ -381,12 +401,19 @@ async function deliverGatewayBatch(
   options: DeliverNotificationPushOptions,
 ): Promise<NotificationPushGatewayBatchResult> {
   if (!env.TAKOS_EGRESS) {
-    return failureResult(
-      "configuration_error",
-      rows.length,
-      0,
-      "configuration",
-      "TAKOS_EGRESS binding is required",
+    return gatewayBatchFailureResult(
+      {
+        status: "configuration_error",
+        attempts: 0,
+        failureKind: "configuration",
+        reason: "TAKOS_EGRESS binding is required",
+      },
+      {
+        deviceCount: rows.length,
+        rejectedCount: 0,
+        deletedRejectedCount: 0,
+        permanentDeviceFailureCount: 0,
+      },
     );
   }
 
@@ -408,6 +435,15 @@ async function deliverGatewayBatch(
   const failedRowIds = new Set<string>();
   let deletedRejectedCount = 0;
   let requestedRetryAfterSeconds: number | undefined;
+
+  const batchCounts = (failedCount?: number): GatewayBatchCounts => ({
+    deviceCount: rows.length,
+    rejectedCount: rejectedRowIds.size,
+    deletedRejectedCount,
+    permanentDeviceFailureCount: failedCount ?? failedRowIds.size,
+  });
+  const finishFailure = (failure: GatewayBatchFailure) =>
+    gatewayBatchFailureResult(failure, batchCounts());
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const requestBody = JSON.stringify(
@@ -434,18 +470,13 @@ async function deliverGatewayBatch(
         await sleep(retryDelayMs(attempt));
         continue;
       }
-      return failureResult(
-        "retry_exhausted",
-        rows.length,
-        attempt,
-        "retryable",
-        "gateway request failed",
-        undefined,
-        rejectedRowIds.size,
-        deletedRejectedCount,
-        failedRowIds.size,
-        requestedRetryAfterSeconds,
-      );
+      return finishFailure({
+        status: "retry_exhausted",
+        attempts: attempt,
+        failureKind: "retryable",
+        reason: "gateway request failed",
+        retryAfterSeconds: requestedRetryAfterSeconds,
+      });
     }
 
     const failureKind = response.ok
@@ -470,18 +501,16 @@ async function deliverGatewayBatch(
         await sleep(retryDelayMs(attempt));
         continue;
       }
-      return failureResult(
-        failureKind === "retryable" ? "retry_exhausted" : "permanent_failure",
-        rows.length,
-        attempt,
-        failureKind ?? "permanent",
-        parsed.reason,
-        response.status,
-        rejectedRowIds.size,
-        deletedRejectedCount,
-        failedRowIds.size,
-        failureKind === "retryable" ? requestedRetryAfterSeconds : undefined,
-      );
+      return finishFailure({
+        status:
+          failureKind === "retryable" ? "retry_exhausted" : "permanent_failure",
+        attempts: attempt,
+        failureKind: failureKind ?? "permanent",
+        reason: parsed.reason,
+        responseStatus: response.status,
+        retryAfterSeconds:
+          failureKind === "retryable" ? requestedRetryAfterSeconds : undefined,
+      });
     }
 
     const rejected = new Set(parsed.value.rejected);
@@ -510,18 +539,13 @@ async function deliverGatewayBatch(
       : undefined;
 
     if (failureKind === "permanent") {
-      return failureResult(
-        "permanent_failure",
-        rows.length,
-        attempt,
-        "permanent",
-        "gateway returned an error status",
-        response.status,
-        rejectedRowIds.size,
-        deletedRejectedCount,
-        failedRowIds.size,
-        undefined,
-      );
+      return finishFailure({
+        status: "permanent_failure",
+        attempts: attempt,
+        failureKind: "permanent",
+        reason: "gateway returned an error status",
+        responseStatus: response.status,
+      });
     }
 
     const nextRows =
@@ -532,57 +556,41 @@ async function deliverGatewayBatch(
         await sleep(retryDelayMs(attempt));
         continue;
       }
-      return failureResult(
-        "retry_exhausted",
-        rows.length,
-        attempt,
-        "retryable",
-        "gateway attempts exhausted",
-        response.status,
-        rejectedRowIds.size,
-        deletedRejectedCount,
-        failedRowIds.size,
-        requestedRetryAfterSeconds,
-      );
+      return finishFailure({
+        status: "retry_exhausted",
+        attempts: attempt,
+        failureKind: "retryable",
+        reason: "gateway attempts exhausted",
+        responseStatus: response.status,
+        retryAfterSeconds: requestedRetryAfterSeconds,
+      });
     }
 
     if (failedRowIds.size > 0) {
-      return failureResult(
-        "permanent_failure",
-        rows.length,
-        attempt,
-        "permanent",
-        "gateway reported permanent device failures",
-        response.status,
-        rejectedRowIds.size,
-        deletedRejectedCount,
-        failedRowIds.size,
-      );
+      return finishFailure({
+        status: "permanent_failure",
+        attempts: attempt,
+        failureKind: "permanent",
+        reason: "gateway reported permanent device failures",
+        responseStatus: response.status,
+      });
     }
 
     return {
       status: "delivered",
       attempts: attempt,
-      deviceCount: rows.length,
-      rejectedCount: rejectedRowIds.size,
-      deletedRejectedCount,
-      permanentDeviceFailureCount: 0,
+      ...batchCounts(0),
       responseStatus: response.status,
     };
   }
 
-  return failureResult(
-    "retry_exhausted",
-    rows.length,
-    maxAttempts,
-    "retryable",
-    "gateway attempts exhausted",
-    undefined,
-    rejectedRowIds.size,
-    deletedRejectedCount,
-    failedRowIds.size,
-    requestedRetryAfterSeconds,
-  );
+  return finishFailure({
+    status: "retry_exhausted",
+    attempts: maxAttempts,
+    failureKind: "retryable",
+    reason: "gateway attempts exhausted",
+    retryAfterSeconds: requestedRetryAfterSeconds,
+  });
 }
 
 async function fetchGateway(
@@ -790,25 +798,21 @@ async function readBoundedBody(
   return { ok: true, value: result };
 }
 
-function failureResult(
-  status: Exclude<NotificationPushGatewayBatchResult["status"], "delivered">,
-  deviceCount: number,
-  attempts: number,
-  failureKind: NotificationPushGatewayFailureKind,
-  reason: string,
-  responseStatus?: number,
-  rejectedCount = 0,
-  deletedRejectedCount = 0,
-  permanentDeviceFailureCount = 0,
-  retryAfterSeconds?: number,
+function gatewayBatchFailureResult(
+  {
+    status,
+    attempts,
+    failureKind,
+    reason,
+    responseStatus,
+    retryAfterSeconds,
+  }: GatewayBatchFailure,
+  counts: GatewayBatchCounts,
 ): NotificationPushGatewayBatchResult {
   return {
     status,
     attempts,
-    deviceCount,
-    rejectedCount,
-    deletedRejectedCount,
-    permanentDeviceFailureCount,
+    ...counts,
     failureKind,
     reason,
     ...(responseStatus === undefined ? {} : { responseStatus }),
