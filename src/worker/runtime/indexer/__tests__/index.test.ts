@@ -78,9 +78,9 @@ function infoUnitBody(
 
 function queueMessage(
   id: string,
-  body: IndexJobQueueMessage,
+  body: unknown,
   attempts = 1,
-): MessageQueueMessage<IndexJobQueueMessage> & {
+): MessageQueueMessage<unknown> & {
   acks: number;
   retries: number;
   retryDelays: number[];
@@ -107,7 +107,7 @@ function queueMessage(
 
 async function runMessage(
   db: SqlDatabaseBinding,
-  message: MessageQueueMessage<IndexJobQueueMessage>,
+  message: MessageQueueMessage<unknown>,
 ): Promise<void> {
   await indexer.queue({ queue: "takos-index-jobs", messages: [message] }, {
     DB: db,
@@ -322,7 +322,7 @@ test("legacy in-flight body falls back to the stable transport message id", asyn
     });
     const message = queueMessage(
       "legacy-transport-id",
-      legacy as IndexJobQueueMessage,
+      legacy,
       2,
     );
     await runMessage(db, message);

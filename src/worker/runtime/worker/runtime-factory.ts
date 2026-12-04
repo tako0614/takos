@@ -5,7 +5,6 @@ import type {
   ScheduledEvent,
 } from "../../shared/types/bindings.ts";
 import type { WorkerEnv as Env } from "./env.ts";
-import type { IndexJobQueueMessage } from "../../shared/types/index.ts";
 import { logError } from "../../shared/utils/logger.ts";
 import type { ControlPlatform } from "../../platform/platform-config.ts";
 import { classifyWorkerQueueName } from "../queues/queue-names.ts";
@@ -87,10 +86,7 @@ export function createWorkerRuntime(
       // --- indexer queues ---
       if (queueKind === "index_jobs") {
         const { default: indexer } = await import("../indexer/index.ts");
-        return indexer.queue(
-          batch as MessageQueueBatch<IndexJobQueueMessage>,
-          bindings,
-        );
+        return indexer.queue(batch, bindings);
       }
 
       if (queueKind === "index_jobs_dlq") {

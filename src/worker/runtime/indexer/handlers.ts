@@ -1,6 +1,6 @@
 // Indexer handler implementations.
 // Called by the queue dispatcher in index.ts.
-import type { IndexJobQueueMessage } from "../../shared/types/index.ts";
+import type { IncomingIndexJobQueueMessage } from "../../shared/types/queue-messages.ts";
 import {
   INDEX_QUEUE_MESSAGE_VERSION,
   indexJobDeliveryId,
@@ -194,7 +194,7 @@ export async function handleThreadContext(
 export async function handleRepoCodeIndex(
   env: Env,
   jobId: string,
-  body: IndexJobQueueMessage,
+  body: IncomingIndexJobQueueMessage,
   targetId?: string,
 ): Promise<IndexHandlerOutcome> {
   const { repoId } = body;
