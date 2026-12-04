@@ -10,7 +10,7 @@ import { getDb, messages, runs, threads } from "../../../infra/db/index.ts";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { resolveHistoryTokenBudget } from "./model-catalog.ts";
 import { estimateTokens } from "./prompt-budget.ts";
-import { readMessageFromR2 } from "../offload/messages.ts";
+import { hydrateMessageBatches } from "../offload/message-hydration.ts";
 import {
   buildThreadContextMessage,
   queryRelevantThreadMessages,
@@ -256,28 +256,15 @@ export async function buildConversationHistory(
   // Hydrate offloaded message payloads from object store (best-effort).
   if (env.TAKOS_OFFLOAD) {
     const bucket = env.TAKOS_OFFLOAD;
-    const candidates = rows
-      .map((m, idx) => ({ idx, key: m.r2Key }))
-      .filter((x) => typeof x.key === "string" && x.key.length > 0) as Array<{
-      idx: number;
-      key: string;
-    }>;
-
-    const concurrency = 20;
-    for (let i = 0; i < candidates.length; i += concurrency) {
-      const batch = candidates.slice(i, i + concurrency);
-      await Promise.all(
-        batch.map(async ({ idx, key }) => {
-          const persisted = await readMessageFromR2(bucket, key);
-          if (!persisted) return;
-          if (persisted.id !== rows[idx].id) return;
-          if (persisted.thread_id !== threadId) return;
-          rows[idx].content = persisted.content;
-          rows[idx].toolCalls = persisted.tool_calls;
-          rows[idx].toolCallId = persisted.tool_call_id;
-          rows[idx].metadata = persisted.metadata;
-        }),
-      );
+    for (
+      const batch of hydrateMessageBatches(bucket, rows, threadId, (idx, persisted) => {
+        rows[idx].content = persisted.content;
+        rows[idx].toolCalls = persisted.tool_calls;
+        rows[idx].toolCallId = persisted.tool_call_id;
+        rows[idx].metadata = persisted.metadata;
+      })
+    ) {
+      await batch;
     }
   }
 
