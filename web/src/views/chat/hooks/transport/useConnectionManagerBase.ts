@@ -9,6 +9,7 @@ import {
   bindRunEventHandler,
   type RunEventHandlerOptions,
 } from "./runEventHandlers.ts";
+import { createRunStatusWatchdog } from "./run-status-watchdog.ts";
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -17,7 +18,6 @@ import {
 type MutableRefObject<T> = { current: T };
 
 export const MAX_RECONNECT_ATTEMPTS = 8;
-const RUN_STATUS_WATCHDOG_INTERVAL_MS = 8_000;
 
 /**
  * WebSocket close codes:
@@ -349,12 +349,6 @@ export function useConnectionManagerBase(
 
   const rootRunIdRef: MutableRefObject<string | null> = { current: null };
   const reconnectAttemptsRef: MutableRefObject<number> = { current: 0 };
-  const runStatusWatchdogRef: MutableRefObject<
-    ReturnType<typeof setInterval> | null
-  > = { current: null };
-  const runStatusWatchdogInFlightRef: MutableRefObject<boolean> = {
-    current: false,
-  };
   const startWebSocketRef: MutableRefObject<(runId: string) => void> = {
     current: () => {},
   };
@@ -363,11 +357,7 @@ export function useConnectionManagerBase(
   const stopConnection = (): void => {
     transportRequests.next();
     stopMessagePolling();
-    if (runStatusWatchdogRef.current) {
-      clearInterval(runStatusWatchdogRef.current);
-      runStatusWatchdogRef.current = null;
-    }
-    runStatusWatchdogInFlightRef.current = false;
+    watchdog.stop();
     cleanupTransport();
   };
 
@@ -376,6 +366,11 @@ export function useConnectionManagerBase(
     reconnectAttemptsRef.current = 0;
   };
 
+  const watchdog = createRunStatusWatchdog(
+    currentRunIdRef,
+    verifyRunStatus,
+    closeWebSocket,
+  );
   bindRunEventHandler(options, closeWebSocket);
 
   startWebSocketRef.current = (runId: string) => {
@@ -426,23 +421,7 @@ export function useConnectionManagerBase(
     const onOpen = () => {
       reconnectAttemptsRef.current = 0;
       startMessagePolling(currentRunIdRef);
-      if (runStatusWatchdogRef.current) {
-        clearInterval(runStatusWatchdogRef.current);
-      }
-      runStatusWatchdogRef.current = setInterval(() => {
-        const activeRunId = currentRunIdRef.current;
-        if (!activeRunId || runStatusWatchdogInFlightRef.current) return;
-        runStatusWatchdogInFlightRef.current = true;
-        verifyRunStatus(activeRunId, false)
-          .then((isActive) => {
-            if (isActive === false && currentRunIdRef.current === activeRunId) {
-              closeWebSocket();
-            }
-          })
-          .finally(() => {
-            runStatusWatchdogInFlightRef.current = false;
-          });
-      }, RUN_STATUS_WATCHDOG_INTERVAL_MS);
+      watchdog.start();
     };
 
     setupTransport({
