@@ -1,4 +1,4 @@
-import type { Client, InStatement, ResultSet } from "@libsql/client";
+import type { Client, InStatement } from "@libsql/client";
 import type { QueryResult } from "pg";
 import type {
   SqlPreparedStatementBinding,
@@ -15,16 +15,18 @@ import {
   toPgRawRows,
 } from "./d1-shared.ts";
 
-export function createPreparedStatement(
-  client: Client,
-  query: string,
-  boundArgs: unknown[] = [],
+type RawOptions = { columnNames?: boolean };
+
+function createD1PreparedStatement<Result>(
+  execute: () => Promise<Result>,
+  rebind: (values: unknown[]) => SqlPreparedStatementBinding,
+  projection: {
+    first(result: Result, columnName?: string): unknown;
+    raw(result: Result, options?: RawOptions): unknown[];
+    result<T>(result: Result): SqlResultBinding<T>;
+  },
 ): SqlPreparedStatementBinding {
-  const execute = async (): Promise<ResultSet> =>
-    client.execute({
-      sql: query,
-      args: normalizeArgs(boundArgs),
-    } as InStatement);
+  const projectResult = projection.result;
 
   async function raw<T = unknown[]>(options: {
     columnNames: true;
@@ -32,42 +34,54 @@ export function createPreparedStatement(
   async function raw<T = unknown[]>(options?: {
     columnNames?: false;
   }): Promise<T[]>;
-  async function raw<T = unknown[]>(options?: {
-    columnNames?: boolean;
-  }): Promise<T[] | [string[], ...T[]]> {
-    const result = await execute();
-    const rows = result.rows.map((row) =>
-      result.columns.map((column) => row[column]),
-    ) as T[];
-    if (options?.columnNames) {
-      return [result.columns, ...rows] as [string[], ...T[]];
-    }
-    return rows;
+  async function raw<T = unknown[]>(options?: RawOptions) {
+    return projection.raw(await execute(), options) as T[] | [string[], ...T[]];
   }
 
-  const statement: SqlPreparedStatementBinding = {
+  return {
     bind(...values: unknown[]) {
-      return createPreparedStatement(client, query, values);
+      return rebind(values);
     },
-    async first<T = Record<string, unknown>>(
-      colName?: string,
-    ): Promise<T | null> {
-      const result = await execute();
-      const row = result.rows[0];
-      if (!row) return null;
-      if (colName) return (row as Record<string, unknown>)[colName] as T;
-      return rowToObject(row, result.columns) as T;
+    async first<T = Record<string, unknown>>(columnName?: string) {
+      return projection.first(await execute(), columnName) as T | null;
     },
-    async run<T = Record<string, unknown>>(): Promise<SqlResultBinding<T>> {
-      return resultSetToSqlResult<T>(await execute());
+    async run<T = Record<string, unknown>>() {
+      return projectResult<T>(await execute());
     },
-    async all<T = Record<string, unknown>>(): Promise<SqlResultBinding<T>> {
-      return resultSetToSqlResult<T>(await execute());
+    async all<T = Record<string, unknown>>() {
+      return projectResult<T>(await execute());
     },
     raw,
   };
+}
 
-  return statement;
+export function createPreparedStatement(
+  client: Client,
+  query: string,
+  boundArgs: unknown[] = [],
+): SqlPreparedStatementBinding {
+  return createD1PreparedStatement(
+    async () =>
+      client.execute(
+        { sql: query, args: normalizeArgs(boundArgs) } as InStatement,
+      ),
+    (values) => createPreparedStatement(client, query, values),
+    {
+      first(result, columnName) {
+        const row = result.rows[0];
+        if (!row) return null;
+        if (columnName) return (row as Record<string, unknown>)[columnName];
+        return rowToObject(row, result.columns);
+      },
+      raw(result, options) {
+        const rows = result.rows.map((row) =>
+          result.columns.map((column) => row[column])
+        );
+        return options?.columnNames ? [result.columns, ...rows] : rows;
+      },
+      result: resultSetToSqlResult,
+    },
+  );
 }
 
 export function createPostgresPreparedStatement(
@@ -76,56 +90,31 @@ export function createPostgresPreparedStatement(
   boundArgs: unknown[] = [],
   servedBy = "local-postgres",
 ): SqlPreparedStatementBinding {
-  const execute = async (): Promise<QueryResult<Record<string, unknown>>> => {
-    const normalized = normalizePostgresStatement(query, boundArgs);
-    return runner.query(normalized.query, normalized.values);
-  };
-
-  async function raw<T = unknown[]>(options: {
-    columnNames: true;
-  }): Promise<[string[], ...T[]]>;
-  async function raw<T = unknown[]>(options?: {
-    columnNames?: false;
-  }): Promise<T[]>;
-  async function raw<T = unknown[]>(options?: {
-    columnNames?: boolean;
-  }): Promise<T[] | [string[], ...T[]]> {
-    const result = await execute();
-    if (options?.columnNames) {
-      return toPgRawRows(result) as [string[], ...T[]];
-    }
-    const columns = result.fields.map((field: { name: string }) => field.name);
-    return result.rows.map((row: Record<string, unknown>) =>
-      columns.map((column: string) => row[column]),
-    ) as T[];
-  }
-
-  const statement: SqlPreparedStatementBinding = {
-    bind(...values: unknown[]) {
-      return createPostgresPreparedStatement(runner, query, values, servedBy);
+  return createD1PreparedStatement(
+    async () => {
+      const normalized = normalizePostgresStatement(query, boundArgs);
+      return runner.query(normalized.query, normalized.values);
     },
-    async first<T = Record<string, unknown>>(
-      colName?: string,
-    ): Promise<T | null> {
-      const result = await execute();
-      const row = result.rows[0] as Record<string, unknown> | undefined;
-      if (!row) return null;
-      if (colName) return row[colName] as T;
-      const columns = result.fields.map(
-        (field: { name: string }) => field.name,
-      );
-      return rowToObjectFromRecord(row, columns) as T;
+    (values) =>
+      createPostgresPreparedStatement(runner, query, values, servedBy),
+    {
+      first(result, columnName) {
+        const row = result.rows[0] as Record<string, unknown> | undefined;
+        if (!row) return null;
+        if (columnName) return row[columnName];
+        const columns = result.fields.map((field) => field.name);
+        return rowToObjectFromRecord(row, columns);
+      },
+      raw(result, options) {
+        if (options?.columnNames) return toPgRawRows(result);
+        const columns = result.fields.map((field) => field.name);
+        return result.rows.map((row) => columns.map((column) => row[column]));
+      },
+      result<T>(result: QueryResult<Record<string, unknown>>) {
+        return queryResultToSqlResult<T>(result, servedBy);
+      },
     },
-    async run<T = Record<string, unknown>>(): Promise<SqlResultBinding<T>> {
-      return queryResultToSqlResult<T>(await execute(), servedBy);
-    },
-    async all<T = Record<string, unknown>>(): Promise<SqlResultBinding<T>> {
-      return queryResultToSqlResult<T>(await execute(), servedBy);
-    },
-    raw,
-  };
-
-  return statement;
+  );
 }
 
 export function createSequentialBatch(
