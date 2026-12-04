@@ -32,6 +32,7 @@ import {
   getRegistryCandidateConnectionInfo,
   registrySourceKindLabelKey,
 } from "./registry-helpers.ts";
+import { createPortableConnectionTransfer } from "./portable-connection-transfer.ts";
 import { getConnectionEndpointDisclosure } from "./connection-disclosure.ts";
 import { GitUrlInstallModal } from "../source/GitUrlInstallModal.tsx";
 
@@ -86,13 +87,15 @@ export function ConnectionsPage(props: ConnectionsPageProps) {
   const [connectionName, setConnectionName] = createSignal("");
   const [connecting, setConnecting] = createSignal(false);
   const [pendingAuthUrl, setPendingAuthUrl] = createSignal<string | null>(null);
-  const [importAuthUrls, setImportAuthUrls] = createSignal<
-    Array<{ name: string; url: string }>
-  >([]);
-  const [portableBusy, setPortableBusy] = createSignal(false);
+  const portableConnections = createPortableConnectionTransfer({
+    exportConnections,
+    importConnections,
+    getSpaceId: () => props.spaceId,
+    t,
+    showToast,
+  });
   let appliedInitialServer = "";
   let authRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-  let importInput: HTMLInputElement | undefined;
 
   const classification = createMemo(() => classifyConnectionInput(input()));
   const connectionNameError = createMemo(() =>
@@ -236,68 +239,6 @@ export function ConnectionsPage(props: ConnectionsPageProps) {
     }
   };
 
-  const handleExport = async () => {
-    setPortableBusy(true);
-    try {
-      const exportDocument = await exportConnections();
-      const blob = new Blob([JSON.stringify(exportDocument, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = globalThis.document.createElement("a");
-      anchor.href = url;
-      anchor.download = `takos-connections-${props.spaceId}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      showToast("success", t("connectionsExported"));
-    } catch (cause) {
-      showToast(
-        "error",
-        cause instanceof Error ? cause.message : t("connectionsExportFailed"),
-      );
-    } finally {
-      setPortableBusy(false);
-    }
-  };
-
-  const handleImportFile = async (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > 1024 * 1024) {
-      showToast("error", t("connectionsImportTooLarge"));
-      return;
-    }
-    setPortableBusy(true);
-    try {
-      const parsed = JSON.parse(await file.text()) as unknown;
-      const result = await importConnections(parsed);
-      setImportAuthUrls(
-        result.connections.flatMap((connection) =>
-          connection.authorization_url
-            ? [{ name: connection.name, url: connection.authorization_url }]
-            : [],
-        ),
-      );
-      const failed =
-        result.connections.filter((entry) => entry.status === "failed").length +
-        result.registry_sources.filter((entry) => entry.status === "failed")
-          .length;
-      showToast(
-        failed > 0 ? "error" : "success",
-        failed > 0
-          ? t("connectionsImportedWithFailures", { count: failed })
-          : t("connectionsImported"),
-      );
-    } catch (cause) {
-      showToast(
-        "error",
-        cause instanceof Error ? cause.message : t("connectionsImportFailed"),
-      );
-    } finally {
-      setPortableBusy(false);
-      if (importInput) importInput.value = "";
-    }
-  };
-
   return (
     <div class="flex h-full flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-900">
       <div class="flex-1 overflow-y-auto">
@@ -316,26 +257,28 @@ export function ConnectionsPage(props: ConnectionsPageProps) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={portableBusy()}
-                  onClick={() => void handleExport()}
+                  disabled={portableConnections.busy()}
+                  onClick={() => void portableConnections.exportFile()}
                 >
                   {t("connectionsExport")}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={portableBusy()}
-                  onClick={() => importInput?.click()}
+                  disabled={portableConnections.busy()}
+                  onClick={portableConnections.chooseImportFile}
                 >
                   {t("connectionsImport")}
                 </Button>
                 <input
-                  ref={importInput}
+                  ref={portableConnections.setImportInput}
                   type="file"
                   accept="application/json,.json"
                   class="hidden"
                   onChange={(event) =>
-                    void handleImportFile(event.currentTarget.files?.[0])
+                    void portableConnections.importFile(
+                      event.currentTarget.files?.[0],
+                    )
                   }
                 />
               </div>
@@ -430,11 +373,11 @@ export function ConnectionsPage(props: ConnectionsPageProps) {
               )}
             </Show>
 
-            <Show when={importAuthUrls().length > 0}>
+            <Show when={portableConnections.authorizationLinks().length > 0}>
               <div class="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
                 <p class="font-medium">{t("connectionsImportAuthorization")}</p>
                 <ul class="mt-2 grid gap-1">
-                  {importAuthUrls().map((entry) => (
+                  {portableConnections.authorizationLinks().map((entry) => (
                     <li>
                       <a
                         href={entry.url}
