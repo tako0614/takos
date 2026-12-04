@@ -216,3 +216,28 @@ export function projectAuthorizedFileHandler(
     openUrl,
   };
 }
+
+export function rankAuthorizedFileHandlers(
+  handlers: readonly AuthorizedFileHandler[],
+  mime: string | undefined,
+  extension: string | undefined,
+): AuthorizedFileHandler[] {
+  const ranked: { handler: AuthorizedFileHandler; rank: number }[] = [];
+  for (const handler of handlers) {
+    const matchesMime = mime ? handler.mimeTypes.includes(mime) : false;
+    const matchesExtension = extension
+      ? handler.extensions.includes(extension)
+      : false;
+    if ((mime || extension) && !matchesMime && !matchesExtension) continue;
+
+    // Prefer both matches, then MIME, then extension; keep declaration order on ties.
+    let rank = 3;
+    if (matchesMime) rank = matchesExtension ? 0 : 1;
+    else if (matchesExtension) rank = 2;
+    ranked.push({ handler, rank });
+  }
+
+  return ranked
+    .sort((a, b) => a.rank - b.rank || a.handler.idx - b.handler.idx)
+    .map(({ handler }) => handler);
+}
