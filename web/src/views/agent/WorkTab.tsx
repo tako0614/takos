@@ -3,7 +3,7 @@ import { useI18n } from "../../store/i18n.ts";
 import { useToast } from "../../store/toast.ts";
 import { useRouter } from "../../hooks/useRouter.ts";
 import { useConfirmDialog } from "../../store/confirm-dialog.ts";
-import { exactRpc, rpc, rpcJson, rpcPath } from "../../lib/rpc.ts";
+import { exactRpc, rpc, rpcJson } from "../../lib/rpc.ts";
 import { getErrorMessage } from "../../lib/errors.ts";
 import { Icons } from "../../lib/Icons.tsx";
 import { DEFAULT_MODEL_ID, FALLBACK_MODELS } from "../../lib/modelCatalog.ts";
@@ -11,12 +11,11 @@ import { SkeletonList } from "../../components/Skeleton.tsx";
 import type {
   AgentTask,
   AgentTaskStatus,
-  Run,
-  Thread,
 } from "../../types/index.ts";
 import { TaskForm, type TaskFormState } from "./work/TaskForm.tsx";
 import { TaskCard } from "./work/TaskCard.tsx";
 import { TaskFilters } from "./work/TaskFilters.tsx";
+import { createTaskRunStarter } from "./work/start-task-run.ts";
 import {
   type EditableAgentTaskStatus,
   type ModelSettings,
@@ -57,7 +56,6 @@ export function WorkTab(props: { spaceId: string }) {
   const [editingTask, setEditingTask] = createSignal<AgentTask | null>(null);
   const [saving, setSaving] = createSignal(false);
   const [planningTaskId, setPlanningTaskId] = createSignal<string | null>(null);
-  const [startingTaskId, setStartingTaskId] = createSignal<string | null>(null);
   const [deletingTaskId, setDeletingTaskId] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
@@ -274,80 +272,14 @@ export function WorkTab(props: { spaceId: string }) {
     }
   };
 
-  const handleStart = async (task: AgentTask) => {
-    if (startingTaskId() === task.id) return;
-    setStartingTaskId(task.id);
-    try {
-      let threadId = task.thread_id;
-
-      if (!threadId) {
-        const threadRes = await rpcPath(rpc, "spaces", ":spaceId", "threads")
-          .$post({
-            param: { spaceId: props.spaceId },
-            json: { title: task.title, locale: i18n.lang },
-          });
-        const threadResponse = await rpcJson<{ thread: Thread }>(threadRes);
-        threadId = threadResponse.thread.id;
-        const patchRes = await exactRpc["agent-tasks"][":id"].$patch({
-          param: { id: task.id },
-          json: { thread_id: threadId },
-        });
-        await rpcJson(patchRes);
-      }
-
-      const msgRes = await rpcPath(rpc, "threads", ":id", "messages").$post({
-        param: { id: threadId },
-        json: {
-          role: "user",
-          content: task.description?.trim() || task.title,
-        },
-      });
-      await rpcJson(msgRes);
-
-      const runPayload: {
-        agent_type: string;
-        model?: string;
-        input?: Record<string, unknown>;
-      } = {
-        agent_type: task.agent_type || "default",
-        input: { locale: i18n.lang },
-      };
-      if (task.model) {
-        runPayload.model = task.model;
-      }
-
-      const runRes = await rpcPath(rpc, "threads", ":threadId", "runs").$post({
-        param: { threadId },
-        json: runPayload,
-      });
-      const runResponse = await rpcJson<{ run: Run }>(runRes);
-
-      const finalRes = await exactRpc["agent-tasks"][":id"].$patch({
-        param: { id: task.id },
-        json: {
-          status: "in_progress",
-          last_run_id: runResponse.run.id,
-          started_at: new Date().toISOString(),
-          thread_id: threadId,
-        },
-      });
-      await rpcJson(finalRes);
-
-      showToast("success", t("taskRunStarted"));
-      await fetchTasks();
-      navigate({
-        view: "chat",
-        spaceId: props.spaceId,
-        threadId,
-        runId: runResponse.run.id,
-        messageId: undefined,
-      });
-    } catch {
-      showToast("error", t("taskRunFailed"));
-    } finally {
-      setStartingTaskId(null);
-    }
-  };
+  const { startTask, startingTaskId } = createTaskRunStarter({
+    getSpaceId: () => props.spaceId,
+    getLocale: () => i18n.lang,
+    showToast,
+    t,
+    refreshTasks: fetchTasks,
+    navigate,
+  });
 
   const handleOpenChat = (task: AgentTask) => {
     if (!task.thread_id) return;
@@ -486,7 +418,7 @@ export function WorkTab(props: { spaceId: string }) {
                   isPlanning={planningTaskId() === task.id}
                   isStarting={startingTaskId() === task.id}
                   isDeleting={deletingTaskId() === task.id}
-                  onStart={handleStart}
+                  onStart={startTask}
                   onPlan={handlePlan}
                   onOpenChat={handleOpenChat}
                   onComplete={(taskId) =>
