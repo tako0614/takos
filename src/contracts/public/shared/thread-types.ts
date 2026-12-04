@@ -32,6 +32,13 @@ export interface ThreadUpdateRequest {
  */
 export type MessageRole = "user" | "assistant" | "system" | "tool";
 
+/** Supply message content or at least one attachment in metadata. */
+export interface ThreadMessageCreateRequest {
+  role: "user";
+  content?: string;
+  metadata?: Record<string, unknown>;
+}
+
 export interface Message {
   id: string;
   thread_id: string;

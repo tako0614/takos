@@ -10,6 +10,7 @@ import type {
   Message,
   Thread,
   ThreadCreateRequest,
+  ThreadMessageCreateRequest,
   ThreadUpdateRequest,
 } from "./shared/thread-types.ts";
 import type { ThreadShareRecord } from "./shared/thread-share-types.ts";
@@ -567,10 +568,20 @@ type ApiRouteSchema = KnownApiRouteSchema & {
 // hono/client while ownership continues to narrow.
 export type ApiRoutes = Hono<{ Variables: ApiVariables }, ApiRouteSchema, "/">;
 
+type ExactApiRouteSchema = KnownApiRouteSchema & {
+  "/threads/:id/messages": {
+    $post: JsonEndpoint<
+      ApiRouteParam<"id"> & ApiRouteJson<ThreadMessageCreateRequest>,
+      { message: Message | null },
+      201
+    >;
+  };
+};
+
 // ExactApiRoutes exposes only routes with confirmed request/response contracts.
 // It is a separate client view so ApiRoutes keeps its compatibility fallback.
 export type ExactApiRoutes = Hono<
   { Variables: ApiVariables },
-  KnownApiRouteSchema,
+  ExactApiRouteSchema,
   "/"
 >;

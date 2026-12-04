@@ -27,3 +27,19 @@ type _Response = Assert<Equal<
   InferResponseType<PublicGet, 200>
 >>;
 type _Status = Assert<Equal<Awaited<ReturnType<PublicGet>>["status"], 200>>;
+
+type ServerPost = Server["threads"][":id"]["messages"]["$post"];
+type PublicPost = Public["threads"][":id"]["messages"]["$post"];
+
+type _PostRequest = Assert<Equal<
+  Normalize<InferRequestType<ServerPost>>,
+  Normalize<InferRequestType<PublicPost>>
+>>;
+type _PostResponse = Assert<Equal<
+  InferResponseType<ServerPost, 201>,
+  InferResponseType<PublicPost, 201>
+>>;
+type _PostStatus = Assert<Equal<
+  Awaited<ReturnType<ServerPost>>["status"],
+  Awaited<ReturnType<PublicPost>>["status"]
+>>;

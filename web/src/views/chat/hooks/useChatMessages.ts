@@ -206,7 +206,7 @@ export function useChatMessages({
       if (!store.owns(currentThreadId, owned)) return;
       if (!store.verified()) { save({ ...owned, kind: "unsent", pending: false }); return; }
       messageDispatched = true;
-      const msgRes = await rpc.threads[":id"].messages.$post({
+      const msgRes = await exactRpc.threads[":id"].messages.$post({
         param: { id: currentThreadId },
         json: {
           role: "user",
@@ -217,7 +217,7 @@ export function useChatMessages({
         },
       });
       messageStatus = msgRes.status;
-      const msgData = await rpcJson<{ message: Message }>(msgRes, { isCurrent: isCurrentThread });
+      const msgData = await rpcJson(msgRes, { isCurrent: isCurrentThread });
       if (messageStatus !== 201 || !msgData.message || typeof msgData.message.id !== "string" || !msgData.message.id ||
         msgData.message.thread_id !== currentThreadId || msgData.message.role !== "user" || msgData.message.content !== trimmedInput) {
         throw new Error(t("messageSaveUnknown"));
@@ -237,7 +237,7 @@ export function useChatMessages({
 
       if (isCurrentThread()) {
         setMessages((prev) =>
-          prev.map((m) => (m.id === tempUserMessage.id ? msgData.message : m))
+          prev.map((m) => (m.id === tempUserMessage.id ? msgData.message! : m))
         );
       }
 
