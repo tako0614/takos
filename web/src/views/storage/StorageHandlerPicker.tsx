@@ -9,7 +9,7 @@ import { handlerDisplayName } from "./storageUtils.tsx";
 import {
   activateDropdownMenuItem,
   handleDropdownMenuKeyDown,
-} from "./storage-new-dropdown-menu.ts";
+} from "../../components/ui/dropdown-menu.ts";
 
 // ── Handler picker (shown when no default and multiple handlers) ──
 

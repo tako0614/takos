@@ -9,11 +9,11 @@ import type { ResolvedHandler } from "./storageUtils.tsx";
 import { handlerDisplayName } from "./storageUtils.tsx";
 import { StorageHandlerDropdown } from "./StorageHandlerPicker.tsx";
 import {
+  createDropdownDismissal,
   focusDropdownMenuItem,
   handleMenuTriggerKeyDown,
   type MenuFocusTarget,
-  shouldCloseOnFocusOut,
-} from "./storage-new-dropdown-menu.ts";
+} from "../../components/ui/dropdown-menu.ts";
 
 export function StorageViewerShell(props: {
   file: StorageFile;
@@ -34,12 +34,18 @@ export function StorageViewerShell(props: {
   let handlerTriggerRef: HTMLButtonElement | undefined;
   let handlerMenuRef: HTMLDivElement | undefined;
   let pendingFocusTarget: MenuFocusTarget | null = null;
-  let pointerDownInside = false;
 
   const openMenuWithTarget = (target: MenuFocusTarget) => {
     pendingFocusTarget = target;
     props.setShowHandlerMenu(true);
   };
+
+  const dismissal = createDropdownDismissal({
+    isOpen: () => props.showHandlerMenu,
+    getContainer: () => handlerContainerRef,
+    getTrigger: () => handlerTriggerRef,
+    close: () => props.setShowHandlerMenu(false),
+  });
 
   createEffect(() => {
     if (!props.showHandlerMenu) return;
@@ -48,40 +54,7 @@ export function StorageViewerShell(props: {
       pendingFocusTarget = null;
       queueMicrotask(() => focusDropdownMenuItem(handlerMenuRef, target));
     }
-    const handlePointerDown = (e: PointerEvent) => {
-      if (
-        handlerContainerRef &&
-        e.target instanceof Node &&
-        handlerContainerRef.contains(e.target)
-      ) {
-        pointerDownInside = true;
-      } else {
-        pointerDownInside = false;
-        props.setShowHandlerMenu(false);
-      }
-    };
-    const clearPointer = () => {
-      pointerDownInside = false;
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        props.setShowHandlerMenu(false);
-        handlerTriggerRef?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("pointerup", clearPointer);
-    document.addEventListener("pointercancel", clearPointer);
-    document.addEventListener("keydown", handleEscape);
-    onCleanup(() => {
-      pointerDownInside = false;
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("pointerup", clearPointer);
-      document.removeEventListener("pointercancel", clearPointer);
-      document.removeEventListener("keydown", handleEscape);
-    });
+    onCleanup(dismissal.listen());
   });
 
   return (
@@ -119,18 +92,7 @@ export function StorageViewerShell(props: {
             <div
               ref={handlerContainerRef}
               class="relative"
-              onFocusOut={(e) => {
-                if (
-                  props.showHandlerMenu &&
-                  shouldCloseOnFocusOut(
-                    e,
-                    handlerContainerRef,
-                    pointerDownInside,
-                  )
-                ) {
-                  props.setShowHandlerMenu(false);
-                }
-              }}
+              onFocusOut={dismissal.onFocusOut}
             >
               <Button
                 ref={(el) => {

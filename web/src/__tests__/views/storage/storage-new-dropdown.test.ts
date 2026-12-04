@@ -9,7 +9,7 @@ import {
   handleMenuTriggerKeyDown,
   type MenuFocusTarget,
   shouldCloseOnFocusOut,
-} from "../../../views/storage/storage-new-dropdown-menu.ts";
+} from "../../../components/ui/dropdown-menu.ts";
 
 function setupDropdownDom() {
   const { document } = parseHTML(`

@@ -152,7 +152,11 @@ test("Sidebar marks active items with aria-current and ProfileMenu supports full
   const profile = readWeb("src/components/navigation/ProfileMenu.tsx");
   assert(profile.includes("handleMenuTriggerKeyDown("));
   assert(profile.includes("handleDropdownMenuKeyDown("));
-  assert(profile.includes("shouldCloseOnFocusOut("));
+  assert(profile.includes("onFocusOut={dismissal.onFocusOut}"));
+  const dropdown = readWeb("src/components/ui/dropdown-menu.ts");
+  assert(
+    dropdown.includes("shouldCloseOnFocusOut(event, options.getContainer(), pointerDownInside)"),
+  );
   assert(!profile.includes('"\'s avatar"'));
 });
 
