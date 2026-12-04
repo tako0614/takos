@@ -1,0 +1,217 @@
+/** Read the durable Run and its current execution context. */
+
+import { getDb } from "../../../infra/db/index.ts";
+import { runs, threads } from "../../../infra/db/schema.ts";
+import { eq } from "drizzle-orm";
+import {
+  AuthorizationError,
+  NotFoundError,
+} from "@takos/worker-platform-utils/errors";
+import type { SelectOf } from "../../../shared/types/drizzle-utils.ts";
+import type { Env } from "../../../shared/types/index.ts";
+import { resolveWorkspaceAuthority } from "../platform/capabilities.ts";
+
+export type RunBootstrap = {
+  status: SelectOf<typeof runs>["status"] | null;
+  spaceId: string;
+  capsuleId?: string;
+  runtimeNamespace?: string;
+  threadId: string;
+  userId: string;
+  agentType: string;
+};
+
+export type RunBootstrapCapsuleContext = Pick<
+  RunBootstrap,
+  "capsuleId" | "runtimeNamespace"
+>;
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+export function readRunBootstrapCapsuleContext(
+  input: string | null | undefined,
+): RunBootstrapCapsuleContext {
+  const parsed = parseRunInputObject(input);
+  if (!parsed) return {};
+
+  const capsuleId = readStringValue(parsed, ["capsule_id"]);
+  const runtimeNamespace =
+    readStringValue(parsed, [
+      "runtimeNamespace",
+      "runtime_namespace",
+      "runtimeTargetId",
+      "runtime_target_id",
+    ]) ??
+    readNestedStringValue(parsed, ["runtime", "namespace"]) ??
+    readNestedStringValue(parsed, ["runtime", "targetId"]) ??
+    readNestedStringValue(parsed, ["runtimeBinding", "targetId"]) ??
+    readNestedStringValue(parsed, ["runtimeBinding", "target_id"]);
+
+  return {
+    ...(capsuleId ? { capsuleId } : {}),
+    ...(runtimeNamespace ? { runtimeNamespace } : {}),
+  };
+}
+
+function parseRunInputObject(
+  input: string | null | undefined,
+): Record<string, unknown> | null {
+  if (!input) return null;
+  try {
+    const parsed = JSON.parse(input) as unknown;
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function readStringValue(
+  source: Record<string, unknown>,
+  keys: readonly string[],
+): string | undefined {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function readNestedStringValue(
+  source: Record<string, unknown>,
+  path: readonly string[],
+): string | undefined {
+  let current: unknown = source;
+  for (const segment of path) {
+    if (
+      typeof current !== "object" ||
+      current === null ||
+      Array.isArray(current)
+    ) {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return typeof current === "string" && current.trim()
+    ? current.trim()
+    : undefined;
+}
+
+export async function resolveExecutionUserIdForRun(
+  env: Pick<Env, "DB">,
+  runId: string,
+): Promise<string> {
+  const db = getDb(env.DB);
+  const runRow = await db
+    .select({
+      accountId: runs.accountId,
+      requesterAccountId: runs.requesterAccountId,
+    })
+    .from(runs)
+    .where(eq(runs.id, runId))
+    .get();
+
+  if (!runRow?.accountId) {
+    throw new NotFoundError(`Run ${runId} while resolving execution user`);
+  }
+
+  if (!runRow.requesterAccountId) {
+    throw new AuthorizationError(
+      `Run ${runId} has no explicit requester_account_id`,
+    );
+  }
+
+  return runRow.requesterAccountId;
+}
+
+/**
+ * Revalidate the requester represented by a durable Run against the current
+ * Workspace Principal owner proof. Queued runs and long-lived containers must
+ * not retain authority after the owner witness or Principal is suspended.
+ */
+export async function assertRunExecutionAccess(
+  env: Pick<Env, "DB">,
+  runId: string,
+): Promise<{ userId: string }> {
+  const db = getDb(env.DB);
+  const run = await db
+    .select({ accountId: runs.accountId })
+    .from(runs)
+    .where(eq(runs.id, runId))
+    .get();
+  if (!run) throw new NotFoundError(`Run ${runId}`);
+  const userId = await resolveExecutionUserIdForRun(env, runId);
+  const authority = await resolveWorkspaceAuthority(
+    env.DB,
+    run.accountId,
+    userId,
+  );
+  if (!authority) {
+    throw new AuthorizationError(
+      `Run requester ${userId} no longer has access to account ${run.accountId}`,
+    );
+  }
+  return { userId };
+}
+
+export async function getRunBootstrap(
+  env: Env,
+  runId: string,
+): Promise<RunBootstrap> {
+  const db = getDb(env.DB);
+  const run = await db
+    .select({
+      id: runs.id,
+      status: runs.status,
+      accountId: runs.accountId,
+      input: runs.input,
+      threadId: runs.threadId,
+      agentType: runs.agentType,
+    })
+    .from(runs)
+    .where(eq(runs.id, runId))
+    .get();
+
+  if (!run) {
+    throw new NotFoundError(`Run ${runId}`);
+  }
+
+  const thread = await db
+    .select({
+      accountId: threads.accountId,
+    })
+    .from(threads)
+    .where(eq(threads.id, run.threadId))
+    .get();
+
+  if (!thread) {
+    throw new NotFoundError(`Thread ${run.threadId}`);
+  }
+
+  if (thread.accountId !== run.accountId) {
+    throw new AuthorizationError(
+      `Thread ${run.threadId} does not belong to account ${run.accountId}`,
+    );
+  }
+
+  const { userId } = await assertRunExecutionAccess(env, runId);
+
+  return {
+    status: run.status,
+    spaceId: run.accountId,
+    ...readRunBootstrapCapsuleContext(run.input),
+    threadId: run.threadId,
+    userId,
+    agentType: run.agentType,
+  };
+}
