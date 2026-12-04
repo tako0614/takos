@@ -5,7 +5,6 @@
  * Uses object store for object storage and SQL store for metadata.
  */
 
-import type { SqlDatabaseBinding } from "../../../shared/types/bindings.ts";
 import {
   accountStorageFiles,
   type SqlDatabaseLike,
@@ -36,17 +35,14 @@ import {
   loadStorageItemResponse,
   requireStorageItemResponse,
   resolveStorageCreateContext,
-  resolveStorageParentContext,
   withStorageConflict,
 } from "./space-storage-metadata.ts";
+import { escapeSqlLike } from "./space-storage-paths.ts";
 import {
-  buildFullPath,
-  ensureValidStorageName,
-  escapeSqlLike,
-  getParentPath,
-  validateFullPath,
-} from "./space-storage-paths.ts";
-import { applyStoragePathMutation } from "./space-storage-tree.ts";
+  moveAndRenameStorageItem,
+  moveStorageItem,
+  renameStorageItem,
+} from "./space-storage-tree.ts";
 import {
   buildR2Key,
   type BulkDeleteStorageResult,
@@ -175,90 +171,6 @@ export async function deleteStorageItem(
   return r2KeysToDelete;
 }
 
-export async function renameStorageItem(
-  d1: SqlDatabaseBinding,
-  spaceId: string,
-  fileId: string,
-  input: RenameInput,
-): Promise<StorageFileResponse> {
-  const { name } = input;
-  ensureValidStorageName(name, "Invalid name");
-  const file = await requireStorageItemResponse(d1, spaceId, fileId);
-  const parentPath = getParentPath(file.path);
-  const newPath = buildFullPath(parentPath, name);
-  validateFullPath(newPath);
-  return await applyStoragePathMutation(d1, spaceId, file, {
-    name,
-    path: newPath,
-    parentId: file.parent_id,
-    rollbackLabel: "Rename",
-  });
-}
-
-export async function moveStorageItem(
-  d1: SqlDatabaseBinding,
-  spaceId: string,
-  fileId: string,
-  input: MoveInput,
-): Promise<StorageFileResponse> {
-  const db = getStorageDb(d1);
-  const file = await requireStorageItemResponse(d1, spaceId, fileId);
-  const { normalizedParentPath, parentId: newParentId } =
-    await resolveStorageParentContext(
-      db,
-      spaceId,
-      input.parentPath,
-      "Destination folder not found",
-    );
-  const newPath = buildFullPath(normalizedParentPath, file.name);
-  validateFullPath(newPath);
-  if (
-    file.type === "folder" &&
-    (normalizedParentPath === file.path ||
-      normalizedParentPath.startsWith(`${file.path}/`))
-  ) {
-    throw new StorageError("Cannot move a folder into itself", "VALIDATION");
-  }
-  return await applyStoragePathMutation(d1, spaceId, file, {
-    name: file.name,
-    path: newPath,
-    parentId: newParentId,
-    rollbackLabel: "Move",
-  });
-}
-
-export async function moveAndRenameStorageItem(
-  d1: SqlDatabaseBinding,
-  spaceId: string,
-  fileId: string,
-  input: { parentPath: string; name: string },
-): Promise<StorageFileResponse> {
-  const db = getStorageDb(d1);
-  const file = await requireStorageItemResponse(d1, spaceId, fileId);
-  const name = ensureValidStorageName(input.name, "Invalid name");
-  const { normalizedParentPath, parentId } = await resolveStorageParentContext(
-    db,
-    spaceId,
-    input.parentPath,
-    "Destination folder not found",
-  );
-  const path = buildFullPath(normalizedParentPath, name);
-  validateFullPath(path);
-  if (
-    file.type === "folder" &&
-    (normalizedParentPath === file.path ||
-      normalizedParentPath.startsWith(`${file.path}/`))
-  ) {
-    throw new StorageError("Cannot move a folder into itself", "VALIDATION");
-  }
-  return await applyStoragePathMutation(d1, spaceId, file, {
-    name,
-    path,
-    parentId,
-    rollbackLabel: "Move",
-  });
-}
-
 export async function bulkDeleteStorageItems(
   d1: SqlDatabaseLike,
   spaceId: string,
@@ -291,7 +203,10 @@ export {
   getStorageItemByPath,
   listStorageFiles,
   listStorageFilesForArchive,
+  moveAndRenameStorageItem,
+  moveStorageItem,
   readFileContent,
+  renameStorageItem,
   uploadPendingFileContent,
   writeFileContent,
 };
