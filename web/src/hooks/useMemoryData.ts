@@ -200,22 +200,26 @@ export function useMemoryData(
     }
   };
 
-  const createMemory = async (data: CreateMemoryData): Promise<boolean> => {
-    const targetSpaceId = currentSpaceId();
-    if (!targetSpaceId) return false;
+  const saveMemory = async (
+    prepare: () => {
+      targetSpaceId: string;
+      body: () => CreateMemoryData;
+      resetFormOnSuccess: boolean;
+    } | null,
+  ): Promise<boolean> => {
+    const request = prepare();
+    if (!request) return false;
     setMemoryForm((prev) => ({ ...prev, saving: true }));
     try {
       const res = await rpc.spaces[":spaceId"].memories.$post({
-        param: { spaceId: targetSpaceId },
-        json: {
-          content: data.content.trim(),
-          type: data.type,
-          category: data.category?.trim() || undefined,
-          source: data.source,
-        },
+        param: { spaceId: request.targetSpaceId },
+        json: request.body(),
       });
       const result = await rpcJson<{ memory: Memory }>(res);
       setMemories((prev) => [result.memory, ...prev]);
+      if (request.resetFormOnSuccess) {
+        setMemoryForm((prev) => ({ ...prev, content: "", category: "" }));
+      }
       showToast("success", t("memoryCreated"));
       return true;
     } catch {
@@ -225,6 +229,22 @@ export function useMemoryData(
       setMemoryForm((prev) => ({ ...prev, saving: false }));
     }
   };
+
+  const createMemory = (data: CreateMemoryData): Promise<boolean> =>
+    saveMemory(() => {
+      const targetSpaceId = currentSpaceId();
+      if (!targetSpaceId) return null;
+      return {
+        targetSpaceId,
+        body: () => ({
+          content: data.content.trim(),
+          type: data.type,
+          category: data.category?.trim() || undefined,
+          source: data.source,
+        }),
+        resetFormOnSuccess: false,
+      };
+    });
 
   const createReminder = async (data: CreateReminderData): Promise<boolean> => {
     const targetSpaceId = currentSpaceId();
@@ -252,33 +272,22 @@ export function useMemoryData(
     }
   };
 
-  const handleCreateMemory = async (e: Event): Promise<boolean> => {
-    e.preventDefault();
-    const form = memoryForm();
-    const targetSpaceId = currentSpaceId();
-    if (!form.content.trim() || !targetSpaceId) return false;
-    setMemoryForm((prev) => ({ ...prev, saving: true }));
-    try {
-      const res = await rpc.spaces[":spaceId"].memories.$post({
-        param: { spaceId: targetSpaceId },
-        json: {
+  const handleCreateMemory = (e: Event): Promise<boolean> =>
+    saveMemory(() => {
+      e.preventDefault();
+      const form = memoryForm();
+      const targetSpaceId = currentSpaceId();
+      if (!form.content.trim() || !targetSpaceId) return null;
+      return {
+        targetSpaceId,
+        body: () => ({
           content: form.content.trim(),
           type: form.type,
           category: form.category.trim() || undefined,
-        },
-      });
-      const data = await rpcJson<{ memory: Memory }>(res);
-      setMemories((prev) => [data.memory, ...prev]);
-      setMemoryForm((prev) => ({ ...prev, content: "", category: "" }));
-      showToast("success", t("memoryCreated"));
-      return true;
-    } catch {
-      showToast("error", t("failedToCreate"));
-      return false;
-    } finally {
-      setMemoryForm((prev) => ({ ...prev, saving: false }));
-    }
-  };
+        }),
+        resetFormOnSuccess: true,
+      };
+    });
 
   const handleCreateReminder = async (e: Event): Promise<boolean> => {
     e.preventDefault();
