@@ -14,11 +14,11 @@ import {
   type RegisteredApp,
 } from "./registered-apps.ts";
 import type {
+  CapsuleDisplayStatus,
   CapsuleServiceSummary,
   WorkspaceCapsule,
 } from "./inflight-installs.ts";
 import { useAppsLauncher } from "./use-apps-launcher.ts";
-import type { CapsuleStatus } from "../../../../src/contracts/external/takosumi-capsule-status.ts";
 
 export interface AppsPageProps {
   spaceId: string;
@@ -27,15 +27,9 @@ export interface AppsPageProps {
   headingLevel?: 1 | 2;
 }
 
-/**
- * Labels for the states an in-flight Capsule can be in.
- *
- * Keyed by the published Takosumi vocabulary plus takos's own `stale`. The map
- * this replaced was keyed by `pending`, `installing` and `error`, none of
- * which Takosumi ever sends, so those rows fell through to the raw string.
- */
+/** Labels for the statuses this view presents in the in-flight list. */
 const INFLIGHT_STATUS_LABEL: Partial<
-  Record<CapsuleStatus | "stale", TranslationKey>
+  Record<CapsuleDisplayStatus | "stale", TranslationKey>
 > = {
   planning: "installStatusPlanning",
   applying: "installStatusInstalling",
@@ -65,12 +59,9 @@ export function AppsPage(props: AppsPageProps) {
   const errorMessage = () => error();
 
   const inflightStatusLabel = (status: string) => {
-    const key = INFLIGHT_STATUS_LABEL[status as CapsuleStatus | "stale"];
+    const key = INFLIGHT_STATUS_LABEL[status as CapsuleDisplayStatus | "stale"];
     return key ? t(key) : status;
   };
-  // `failed` and `outage` are the two published statuses that mean something
-  // is wrong right now; `error` — the value this used to test for — is not in
-  // the vocabulary, so nothing was ever highlighted.
   const inflightStatusClass = (status: string) =>
     status === "failed" || status === "outage"
       ? "text-red-600 dark:text-red-400 font-medium"
