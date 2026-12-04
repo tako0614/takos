@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { Env, User } from "../../src/worker/shared/types/index.ts";
 import type { SqlDatabaseBinding } from "../../src/worker/shared/types/bindings.ts";
-import type { UseChatSharingReturn } from "../../web/src/views/chat/hooks/useChatSharing.ts";
+import type { ChatShareState } from "../../web/src/views/chat/hooks/useChatSharing.ts";
 
 test("the actual chat sharing UI keeps current drafts, lists and effects through delayed HTTP responses", async () => {
   if (process.env.TAKOS_CHAT_SHARING_UI_PROCESS === "1") {
@@ -48,7 +48,7 @@ async function verifySharingLifetime() {
   const anchor = createClient({ url: "file::memory:?cache=shared" });
   const client = createClient({ url: "file::memory:?cache=shared" });
   let server: ReturnType<typeof Bun.serve> | undefined;
-  let fixture: { sharing: UseChatSharingReturn; setThread: (id: string) => void; dispose: () => void; toastCount: () => number; toastMessages: () => Array<{ type: string; message: string }>; clearToasts: () => void } | undefined;
+  let fixture: { sharing: ChatShareState; setThread: (id: string) => void; dispose: () => void; toastCount: () => number; toastMessages: () => Array<{ type: string; message: string }>; clearToasts: () => void } | undefined;
   const releases: Array<() => void> = [];
   try {
     await ensureServerMigrations(client, resolve(import.meta.dir, "../../db/migrations-control/migrations"));

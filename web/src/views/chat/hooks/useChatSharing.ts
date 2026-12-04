@@ -1,7 +1,6 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
-import { exactRpc, rpc, rpcJson } from "../../../lib/rpc.ts";
+import { exactRpc, rpcJson } from "../../../lib/rpc.ts";
 import type { ThreadShareWithLinks } from "takos-api-contract/rpc-types";
-import { getErrorMessage } from "../../../lib/errors.ts";
 import { useI18n } from "../../../store/i18n.ts";
 import { useToast } from "../../../store/toast.ts";
 
@@ -25,34 +24,13 @@ export interface ChatShareState {
   revokeShare: (shareId: string) => Promise<void>;
 }
 
-export interface UseChatSharingReturn extends ChatShareState {
-  showExportModal: Accessor<boolean>;
-  setShowExportModal: (v: boolean) => void;
-  downloadExport: (format: "markdown" | "json" | "pdf") => Promise<void>;
-}
-
-function parseContentDispositionFilename(value: string | null): string | null {
-  if (!value) return null;
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(value);
-  if (utf8?.[1]) {
-    try {
-      return decodeURIComponent(utf8[1]);
-    } catch {
-      return utf8[1];
-    }
-  }
-  const plain = /filename="?([^";]+)"?/i.exec(value);
-  return plain?.[1] || null;
-}
-
 export function useChatSharing(
   threadId: Accessor<string>,
-): UseChatSharingReturn {
+): ChatShareState {
   const { t } = useI18n();
   const { showToast } = useToast();
 
   const [showShareModal, setShowShareModal] = createSignal(false);
-  const [showExportModal, setShowExportModal] = createSignal(false);
   const [sharesLoading, setSharesLoading] = createSignal(false);
   const [shares, setShares] = createSignal<ThreadShare[]>([]);
   const [shareMode, setShareMode] = createSignal<"public" | "password">(
@@ -200,47 +178,9 @@ export function useChatSharing(
     }
   };
 
-  const downloadExport = async (format: "markdown" | "json" | "pdf") => {
-    try {
-      const currentThreadId = threadId();
-      const res = await rpc.threads[":id"].export.$get({
-        param: { id: currentThreadId },
-        query: { format },
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({})) as { error?: unknown };
-        throw new Error(getErrorMessage(body.error, t("exportFailed")));
-      }
-      const filename = parseContentDispositionFilename(
-        res.headers.get("Content-Disposition"),
-      ) ||
-        `thread-${currentThreadId}.${format === "markdown" ? "md" : format}`;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      try {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-      showToast("success", t("download"));
-    } catch (err) {
-      showToast(
-        "error",
-        err instanceof Error ? err.message : t("exportFailed"),
-      );
-    }
-  };
-
   return {
     showShareModal,
     setShowShareModal,
-    showExportModal,
-    setShowExportModal,
     sharesLoading,
     shares,
     shareMode,
@@ -254,6 +194,5 @@ export function useChatSharing(
     fetchShares,
     createShare,
     revokeShare,
-    downloadExport,
   };
 }
