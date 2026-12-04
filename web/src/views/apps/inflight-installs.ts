@@ -7,8 +7,6 @@
  * Takosumi dashboard client, so a missing account-plane session or any error
  * just hides the section instead of hijacking the product page.
  */
-import { type Accessor, createResource } from "solid-js";
-
 import {
   type CapsuleWireStatus,
   capsulePresentation,
@@ -44,11 +42,6 @@ export interface WorkspaceCapsule {
   readonly updatedAt: string | null;
   readonly services: readonly CapsuleServiceSummary[];
 }
-
-export type InflightCapsule = Pick<
-  WorkspaceCapsule,
-  "id" | "name" | "status" | "environment"
->;
 
 function readRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -180,7 +173,7 @@ export function isInflightCapsule(
   return capsulePresentation(status) === "inflight";
 }
 
-async function fetchCapsules(
+export async function loadWorkspaceCapsules(
   spaceId: string,
 ): Promise<readonly WorkspaceCapsule[]> {
   if (!spaceId) return [];
@@ -198,44 +191,4 @@ async function fetchCapsules(
   return parseCapsulesResponse(
     await res.json().catch(() => undefined),
   );
-}
-
-export function useWorkspaceCapsules(spaceId: Accessor<string | null>): {
-  readonly capsules: Accessor<readonly WorkspaceCapsule[]>;
-  readonly loading: Accessor<boolean>;
-  /** Re-fetch Capsules while a Run is in flight. */
-  readonly refetch: () => void;
-} {
-  const [resource, { refetch }] = createResource(
-    () => spaceId() ?? "",
-    fetchCapsules,
-  );
-  return {
-    capsules: () => resource() ?? [],
-    loading: () => resource.loading,
-    refetch: () => void refetch(),
-  };
-}
-
-/** Reactive in-flight Capsules for the AppsPage section. */
-export function useInflightCapsules(spaceId: Accessor<string | null>): {
-  readonly capsules: Accessor<readonly InflightCapsule[]>;
-  readonly loading: Accessor<boolean>;
-} {
-  const [resource] = createResource(
-    () => spaceId() ?? "",
-    async (id) =>
-      (await fetchCapsules(id))
-        .filter(isInflightCapsule)
-        .map((capsule) => ({
-          id: capsule.id,
-          name: capsule.name,
-          status: capsule.status,
-          environment: capsule.environment,
-        })),
-  );
-  return {
-    capsules: () => resource() ?? [],
-    loading: () => resource.loading,
-  };
 }
