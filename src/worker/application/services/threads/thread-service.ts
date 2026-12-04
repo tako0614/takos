@@ -19,10 +19,10 @@ import { and, asc, count, desc, eq, max, ne } from "drizzle-orm";
 import { isValidOpaqueId } from "../../../shared/utils/db-guards.ts";
 import {
   makeMessagePreview,
-  readMessageFromR2,
   shouldOffloadMessage,
   writeMessageToR2,
 } from "../offload/messages.ts";
+import { hydrateMessageBatches } from "../offload/message-hydration.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
 import { reserveThreadMessageSequence } from "./message-sequence.ts";
 
@@ -320,31 +320,18 @@ export async function listThreadMessages(
   // Hydrate offloaded message payloads from object store (best-effort).
   if (env.TAKOS_OFFLOAD) {
     const bucket = env.TAKOS_OFFLOAD;
-    const candidates = rows
-      .map((m, idx) => ({ idx, key: m.r2Key }))
-      .filter((x) => typeof x.key === "string" && x.key.length > 0) as Array<{
-      idx: number;
-      key: string;
-    }>;
-
-    const concurrency = 20;
-    for (let i = 0; i < candidates.length; i += concurrency) {
-      const batch = candidates.slice(i, i + concurrency);
-      await Promise.all(
-        batch.map(async ({ idx, key }) => {
-          const persisted = await readMessageFromR2(bucket, key);
-          if (!persisted) return;
-          if (persisted.id !== rows[idx].id) return;
-          if (persisted.thread_id !== threadId) return;
-          rows[idx] = {
-            ...rows[idx],
-            content: persisted.content,
-            toolCalls: persisted.tool_calls,
-            toolCallId: persisted.tool_call_id,
-            metadata: persisted.metadata,
-          };
-        }),
-      );
+    for (
+      const batch of hydrateMessageBatches(bucket, rows, threadId, (idx, persisted) => {
+        rows[idx] = {
+          ...rows[idx],
+          content: persisted.content,
+          toolCalls: persisted.tool_calls,
+          toolCallId: persisted.tool_call_id,
+          metadata: persisted.metadata,
+        };
+      })
+    ) {
+      await batch;
     }
   }
 
