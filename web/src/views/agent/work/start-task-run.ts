@@ -43,7 +43,7 @@ export function createTaskRunStarter({
         await rpcJson(patchRes);
       }
 
-      const msgRes = await rpcPath(rpc, "threads", ":id", "messages").$post({
+      const msgRes = await exactRpc.threads[":id"].messages.$post({
         param: { id: threadId },
         json: {
           role: "user",

@@ -1,4 +1,5 @@
 import type { Hono as HonoType } from "hono";
+import type { ThreadMessageCreateRequest } from "takos-api-contract/shared/types";
 import { z } from "zod";
 import {
   BadRequestError,
@@ -58,7 +59,7 @@ const createMessageSchema = z.object({
   role: z.literal("user"),
   content: z.string().optional(),
   metadata: z.record(z.unknown()).optional(),
-});
+}) satisfies z.ZodType<ThreadMessageCreateRequest>;
 
 export function registerThreadMessageRoutes(app: ThreadsRouter) {
   return app.get(
