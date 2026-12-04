@@ -28,7 +28,7 @@ import { registerRunListRoutes } from "./list.ts";
 import type { BaseVariables } from "../route-auth.ts";
 import { getDb } from "../../../infra/db/index.ts";
 import { checkRunAccess } from "./access.ts";
-import { loadRunObservation } from "./observation.ts";
+import { loadRunObservation } from "../../../application/services/execution/run-observation.ts";
 import { buildSanitizedDOHeaders } from "../../../runtime/durable-objects/do-header-utils.ts";
 import { logWarn } from "../../../shared/utils/logger.ts";
 import type { AgentExecutorEnv } from "../../../runtime/container-hosts/executor-utils.ts";
