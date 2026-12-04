@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import type { ObjectStoreObjectBody } from "../../../shared/types/bindings.ts";
 import {
+  assembleLocalMultipartParts,
   createLocalObjectStoreObject,
   normalizeHttpMetadata,
   toBuffer,
@@ -150,44 +151,6 @@ function requireMultipartUpload(
   return upload;
 }
 
-function toUploadedBytes(
-  parts: Array<{ partNumber: number; etag: string }>,
-  upload: MultipartUploadRecord,
-): ArrayBuffer {
-  const orderedParts = [...parts].sort((a, b) => a.partNumber - b.partNumber);
-  const buffers: Uint8Array[] = [];
-  const seen = new Set<number>();
-  let totalLength = 0;
-
-  for (const part of orderedParts) {
-    if (seen.has(part.partNumber)) {
-      throw new Error(`Multipart upload has duplicate part ${part.partNumber}`);
-    }
-    seen.add(part.partNumber);
-
-    const storedPart = upload.parts[String(part.partNumber)];
-    if (!storedPart) {
-      throw new Error(`Multipart upload is missing part ${part.partNumber}`);
-    }
-    if (storedPart.etag !== part.etag) {
-      throw new Error(`Multipart upload part ${part.partNumber} etag mismatch`);
-    }
-
-    const bytes = new Uint8Array(decodeBase64(storedPart.bodyBase64));
-    buffers.push(bytes);
-    totalLength += bytes.byteLength;
-  }
-
-  const merged = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const buffer of buffers) {
-    merged.set(buffer, offset);
-    offset += buffer.byteLength;
-  }
-
-  return merged.buffer;
-}
-
 export function createPersistentObjectStore(
   filePath: string,
 ): LocalObjectStoreBinding {
@@ -277,7 +240,11 @@ export function createPersistentObjectStore(
       ) {
         const state = await loadState();
         const upload = requireMultipartUpload(state, uploadId, key);
-        const bytes = toUploadedBytes(uploadedParts, upload);
+        const bytes = assembleLocalMultipartParts(
+          uploadedParts,
+          (part) => upload.parts[String(part.partNumber)],
+          (part) => decodeBase64(part.bodyBase64),
+        );
         delete state.uploads[uploadId];
         await flushState();
         return putObject(key, bytes, {

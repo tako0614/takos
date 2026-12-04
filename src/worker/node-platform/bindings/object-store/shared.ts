@@ -38,6 +38,49 @@ export type LocalObjectStoreBinding =
     ): LocalObjectStoreMultipartUpload;
   };
 
+type MultipartPart = { partNumber: number; etag: string };
+
+export function assembleLocalMultipartParts<Part extends { etag: string }>(
+  parts: readonly MultipartPart[],
+  lookupPart: (part: MultipartPart) => Part | undefined,
+  readPartBytes: (part: Part) => ArrayBuffer,
+): ArrayBuffer {
+  const orderedParts = [...parts].sort((a, b) => a.partNumber - b.partNumber);
+  const buffers: Uint8Array[] = [];
+  const seen = new Set<number>();
+  let totalLength = 0;
+
+  for (const part of orderedParts) {
+    if (seen.has(part.partNumber)) {
+      throw new Error(
+        `Multipart upload has duplicate part ${part.partNumber}`,
+      );
+    }
+    seen.add(part.partNumber);
+
+    const storedPart = lookupPart(part);
+    if (!storedPart) {
+      throw new Error(`Multipart upload is missing part ${part.partNumber}`);
+    }
+    if (storedPart.etag !== part.etag) {
+      throw new Error(
+        `Multipart upload part ${part.partNumber} etag mismatch`,
+      );
+    }
+    const bytes = new Uint8Array(readPartBytes(storedPart));
+    buffers.push(bytes);
+    totalLength += bytes.byteLength;
+  }
+
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const buffer of buffers) {
+    merged.set(buffer, offset);
+    offset += buffer.byteLength;
+  }
+  return merged.buffer;
+}
+
 export async function toBuffer(
   value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob | null,
 ): Promise<ArrayBuffer> {

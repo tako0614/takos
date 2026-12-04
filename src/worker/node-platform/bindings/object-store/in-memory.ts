@@ -8,6 +8,7 @@
 
 import type { ObjectStoreObjectBody } from "../../../shared/types/bindings.ts";
 import {
+  assembleLocalMultipartParts,
   createLocalObjectStoreObject,
   normalizeHttpMetadata,
   toBuffer,
@@ -66,40 +67,11 @@ export function createInMemoryObjectStore(): LocalObjectStoreBinding {
       parts: Map<number, { bytes: ArrayBuffer; etag: string }>;
     },
   ): Promise<ArrayBuffer> {
-    const orderedParts = [...parts].sort((a, b) => a.partNumber - b.partNumber);
-    const buffers: Uint8Array[] = [];
-    const seen = new Set<number>();
-    let totalLength = 0;
-
-    for (const part of orderedParts) {
-      if (seen.has(part.partNumber)) {
-        throw new Error(
-          `Multipart upload has duplicate part ${part.partNumber}`,
-        );
-      }
-      seen.add(part.partNumber);
-
-      const storedPart = upload.parts.get(part.partNumber);
-      if (!storedPart) {
-        throw new Error(`Multipart upload is missing part ${part.partNumber}`);
-      }
-      if (storedPart.etag !== part.etag) {
-        throw new Error(
-          `Multipart upload part ${part.partNumber} etag mismatch`,
-        );
-      }
-      const bytes = new Uint8Array(storedPart.bytes);
-      buffers.push(bytes);
-      totalLength += bytes.byteLength;
-    }
-
-    const merged = new Uint8Array(totalLength);
-    let offset = 0;
-    for (const buffer of buffers) {
-      merged.set(buffer, offset);
-      offset += buffer.byteLength;
-    }
-    return merged.buffer;
+    return assembleLocalMultipartParts(
+      parts,
+      (part) => upload.parts.get(part.partNumber),
+      (part) => part.bytes,
+    );
   }
 
   function requireMultipartUpload(uploadId: string, key: string) {
