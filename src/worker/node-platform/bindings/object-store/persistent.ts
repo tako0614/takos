@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import type { ObjectStoreObjectBody } from "../../../shared/types/bindings.ts";
 import {
+  createLocalObjectStoreObject,
   normalizeHttpMetadata,
   toBuffer,
   type LocalObjectStoreBinding,
@@ -121,43 +122,17 @@ function createObjectStoreObject(
   const blob = new Blob([bytes]);
   const etag = `"${hashKey(key)}-${bytes.byteLength}"`;
   const uploaded = new Date(uploadedAt);
-  const object: ObjectStoreObjectBody = {
+  return createLocalObjectStoreObject({
     key,
-    version: "local",
+    bytes,
+    blob,
     size: bytes.byteLength,
     etag,
-    httpEtag: etag,
     uploaded,
-    checksums: { toJSON: () => ({}) },
     httpMetadata,
     customMetadata,
     storageClass,
-    range: undefined,
-    body: blob.stream(),
-    bodyUsed: false,
-    async arrayBuffer() {
-      return bytes.slice(0);
-    },
-    async bytes() {
-      return new Uint8Array(bytes.slice(0));
-    },
-    async text() {
-      return new TextDecoder().decode(bytes);
-    },
-    async json<T>() {
-      return JSON.parse(new TextDecoder().decode(bytes)) as T;
-    },
-    async blob() {
-      return blob;
-    },
-    writeHttpMetadata(headers: Headers) {
-      for (const [name, value] of Object.entries(httpMetadata)) {
-        headers.set(name, value);
-      }
-    },
-  };
-
-  return object;
+  });
 }
 
 function requireMultipartUpload(
