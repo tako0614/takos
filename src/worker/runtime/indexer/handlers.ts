@@ -22,7 +22,7 @@ import {
 } from "../../application/services/agent/thread-context.ts";
 import { AuthorizationError } from "@takos/worker-platform-utils/errors";
 import { buildMemoryPaths } from "../../application/services/memory-graph/path-builder.ts";
-import { recordAppUsage } from "../../application/services/app-usage/usage-recorder.ts";
+import { recordAppUsage } from "../../application/services/app-usage/usage-event-writer.ts";
 import { generateId } from "../../shared/utils/index.ts";
 import { logError, logInfo, logWarn } from "../../shared/utils/logger.ts";
 import {

@@ -1,5 +1,5 @@
 import type { DbEnv } from "../../../shared/types/index.ts";
-import { recordAppUsage } from "../app-usage/usage-recorder.ts";
+import { recordAppUsage } from "../app-usage/usage-event-writer.ts";
 import { withTimeout } from "../../../shared/utils/with-timeout.ts";
 import { logError, logWarn } from "../../../shared/utils/logger.ts";
 import { type TtlSeconds, ttlSeconds } from "@takos/worker-platform-utils/ttl";
